@@ -119,6 +119,8 @@
         <label class="chk" title="apt по умолчанию ставит и рекомендуемые пакеты. На сервере они обычно лишние."><input type="checkbox" id="aptm-recommends"> ставить рекомендуемые</label>
       </div>
       <div id="aptm-search"><div class="aptm-empty">Найдите пакет, чтобы установить, обновить или удалить его</div></div>
+      <h4 style="margin:16px 0 6px;font-size:13px">Замороженные пакеты <span class="aptm-muted">(apt-mark hold: их не обновляет ни apt, ни unattended-upgrades)</span></h4>
+      <div id="aptm-held"><div class="aptm-empty">Загрузка…</div></div>
     </div>
     <div data-mode-pane="installed" style="display:none">
       <div class="aptm-bar">
@@ -141,8 +143,6 @@
       </div>
       <div id="aptm-installed"><div class="aptm-empty">Загрузка…</div></div>
     </div>
-    <h4 style="margin:16px 0 6px;font-size:13px">Замороженные пакеты <span class="aptm-muted">(apt-mark hold: их не обновляет ни apt, ни unattended-upgrades)</span></h4>
-    <div id="aptm-held"><div class="aptm-empty">Загрузка…</div></div>
   </div>
 
   <div class="aptm-pane" data-pane="jobs">
