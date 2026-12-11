@@ -180,6 +180,27 @@ class InstalledAndKernel(unittest.TestCase):
         finally:
             core.NR_DIR = saved
 
+    def test_deferred_services(self):
+        patterns = core.parse_override_rc(fx('needrestart.conf'))
+        patterns += [__import__('re').compile(p) for p in core.EXTRA_DEFERRED]
+        # службы со скриншота второго сервера
+        services = ['atd.service', 'BT-FirewallServices.service', 'containerd.service', 'cron.service',
+                    'dbus.service', 'docker.service', 'ModemManager.service', 'ssh.service',
+                    'systemd-journald.service', 'systemd-logind.service', 'unattended-upgrades.service',
+                    'user@0.service', 'getty@tty1.service']
+        safe, deferred = core.split_services(services, patterns)
+        self.assertEqual(deferred, ['containerd.service', 'dbus.service', 'docker.service',
+                                    'ModemManager.service', 'systemd-logind.service',
+                                    'unattended-upgrades.service', 'user@0.service', 'getty@tty1.service'])
+        self.assertEqual(safe, ['atd.service', 'BT-FirewallServices.service', 'cron.service',
+                                'ssh.service', 'systemd-journald.service'])
+
+    def test_override_rc_nested_parens_and_enabled(self):
+        text = "$nrconf{override_rc} = {\n    qr(^(open|free)swan) => 0,\n    qr(^foo) => 1,\n#   qr(^bar) => 0,\n};\n"
+        pats = core.parse_override_rc(text)
+        self.assertEqual(len(pats), 1)
+        self.assertTrue(pats[0].search('strongswan') is None and pats[0].search('openswan.service'))
+
     def test_livepatch(self):
         lp = core.parse_livepatch(fx('livepatch.json'))
         self.assertEqual(lp['kernel'], '6.8.0-155.155-generic')

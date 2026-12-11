@@ -155,18 +155,37 @@ class apt_manager_main:
         return ok(core.list_jobs())
 
     @guarded
-    def restart_service(self, get):
+    def restart_services(self, get):
         job_id = arg(get, 'id', '')
-        service = arg(get, 'service', '')
-        if not core.SERVICE_RE.match(service):
-            return err('Неверное имя службы')
+        raw = arg(get, 'services', '[]')
+        try:
+            services = json.loads(raw) if isinstance(raw, str) else list(raw)
+        except ValueError:
+            return err('Неверный список служб')
+        if not services or not isinstance(services, list) or len(services) > 100:
+            return err('Не выбраны службы')
+        bad = [s for s in services if not isinstance(s, str) or not core.SERVICE_RE.match(s)]
+        if bad:
+            return err('Неверное имя службы: ' + ', '.join(map(str, bad[:3])))
         # Перезапускаем только то, что needrestart назвал после этой задачи
-        if service not in core.job_results(job_id)['services']:
-            return err('Эта служба не значится в списке на перезапуск')
-        code, out, e = core.run(['systemctl', 'restart', service], timeout=90)
-        if code != 0:
-            return err('Не удалось перезапустить %s: %s' % (service, (e or out).strip()[-300:]))
-        return ok(msg='%s перезапущена' % service)
+        allowed = set(core.job_results(job_id)['services'])
+        foreign = [s for s in services if s not in allowed]
+        if foreign:
+            return err('Этих служб нет в списке на перезапуск: ' + ', '.join(foreign[:3]))
+        # Одним вызовом: systemd перезапускает их параллельно и ждёт все
+        code, out, e = core.run(['systemctl', 'restart'] + services, timeout=180)
+        results = {}
+        for s in services:
+            _, state, _ = core.run(['systemctl', 'is-active', s], timeout=10)
+            state = state.strip()
+            # oneshot-службы после перезапуска законно стоят в inactive
+            results[s] = 'ok' if state in ('active', 'activating', 'inactive') else state or 'unknown'
+        failed = [s for s, r in results.items() if r != 'ok']
+        msg = ('Перезапущено: %d' % (len(services) - len(failed)) +
+               ('. С ошибкой: ' + ', '.join(failed) if failed else ''))
+        if code != 0 and not failed:
+            msg += '. systemctl: ' + (e or out).strip()[-200:]
+        return ok(results, msg)
 
     # ------------------------------------------------------------ пакеты
 

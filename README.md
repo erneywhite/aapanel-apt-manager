@@ -40,7 +40,9 @@ Every action runs as a background job with a live log. You can close the plugin 
 
 Shows whether unattended-upgrades is enabled and what it installed recently, the kernel and Livepatch state (whether the running kernel is supported, whether patches are applied, until when the server can go without a reboot) and the enabled Ubuntu Pro services.
 
-There is also a switch that decides whether needrestart restarts services by itself after updates, including the nightly ones from unattended-upgrades. With it on, security fixes in libraries such as libssl take effect right away at the cost of a few seconds of downtime for the affected service. On a production server you will probably turn it off and restart services on your own schedule; the plugin then lists them after each job with a restart button next to each.
+There is also a switch that decides whether needrestart restarts services by itself after updates, including the nightly ones from unattended-upgrades. With it on, security fixes in libraries such as libssl take effect right away at the cost of a few seconds of downtime for the affected service. On a production server you will probably turn it off and restart services on your own schedule.
+
+After each job the plugin lists services still running with old libraries, each with its own restart button. "Restart all" restarts them in one go but skips the services that needrestart itself never restarts automatically (dbus, docker, systemd-logind, network managers and others from its `override_rc` list) plus containerd: restarting those can drop sessions, stop containers or cut the network, so a reboot is the safer way to refresh them. They can still be restarted one by one after a confirmation.
 
 ## What the plugin refuses to do
 

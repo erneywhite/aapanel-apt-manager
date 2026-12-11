@@ -13,6 +13,8 @@
   color:var(--a-text);background:var(--a-bg);font-size:13px;line-height:1.5;
   padding:14px 18px 18px;min-height:520px;box-sizing:border-box;
 }
+/* Окно не выше экрана: всё, что длиннее, прокручивается внутри */
+#aptm{max-height:calc(100vh - 110px);overflow-y:auto;min-height:0}
 .aptm *{box-sizing:border-box}
 .aptm-status{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;
   border:1px solid var(--a-border);border-radius:6px;background:var(--a-bg-soft);margin-bottom:12px}
@@ -179,8 +181,9 @@
     var box = $root.closest('.layui-layer');
     if (!box.length) return false;
     var w = Math.min(1000, window.innerWidth - 40);
-    box.css({ width: w + 'px', left: Math.max(10, (window.innerWidth - w) / 2) + 'px' });
-    box.find('.layui-layer-content').css({ width: 'auto' });
+    // сверху 50px: высоту окна ограничивает #aptm, и оно не уходит за нижний край экрана
+    box.css({ width: w + 'px', left: Math.max(10, (window.innerWidth - w) / 2) + 'px', top: '50px' });
+    box.find('.layui-layer-content').css({ width: 'auto', height: 'auto' });
     return true;
   }
   if (!widen()) {
@@ -482,18 +485,68 @@
     if (!results) return;
     var html = [];
     if (results.autoremove.length) html.push(autoremoveNote(results.autoremove));
-    if (results.services.length) {
-      html.push('<div class="aptm-note warn"><strong>Службы работают со старыми библиотеками</strong>, их стоит перезапустить:<div style="margin-top:6px">' +
-        results.services.map(function (s) {
-          return '<span class="pk">' + esc(s) + '</span> <button class="aptm-btn sm" data-act="restart" data-svc="' + esc(s) + '" data-id="' + esc(job.id) + '">перезапустить</button>';
-        }).join(' &nbsp; ') + '</div></div>');
-    }
+    if (results.services.length) html.push(servicesBlock(job.id, results.services, results.deferred || []));
     if (results.kernel_reboot || results.reboot) {
       html.push('<div class="aptm-note warn"><strong>Нужна перезагрузка</strong>' +
         (results.reboot && results.reboot.packages.length ? ' из-за: <span class="pk">' + esc(results.reboot.packages.join(', ')) + '</span>' : '') +
         '. Перезагрузите сервер, когда будет удобно.</div>');
     }
     $('#aptm-job-results').html(html.join(''));
+  }
+
+  function svcRow(jobId, s, deferred) {
+    return '<tr data-svc-row="' + esc(s) + '"><td><span class="pk">' + esc(s) + '</span>' +
+      (deferred ? '<span class="aptm-tag hold" title="needrestart не перезапускает эту службу сам: это может оборвать сеанс, контейнеры или сеть">лучше перезагрузить сервер</span>' : '') +
+      '</td><td class="aptm-svc-state aptm-muted"></td>' +
+      '<td class="act"><button class="aptm-btn sm" data-act="restart" data-svc="' + esc(s) + '" data-id="' + esc(jobId) + '"' +
+      (deferred ? ' data-deferred="1"' : '') + '>перезапустить</button></td></tr>';
+  }
+
+  function servicesBlock(jobId, services, deferred) {
+    var safe = services.filter(function (s) { return deferred.indexOf(s) === -1; });
+    var html = ['<div class="aptm-note warn"><div class="aptm-bar" style="margin:0 0 8px">' +
+      '<span><strong>Службы работают со старыми библиотеками:</strong> ' + services.length + '</span><span class="grow"></span>'];
+    if (safe.length) {
+      html.push('<button class="aptm-btn main sm" data-act="restart-all" data-id="' + esc(jobId) + '" data-svcs="' + esc(JSON.stringify(safe)) + '">Перезапустить все (' + safe.length + ')</button>');
+    }
+    html.push('</div>');
+    if (deferred.length) {
+      html.push('<div class="aptm-muted" style="margin-bottom:8px">«Перезапустить все» не трогает ' + deferred.length + ' ' +
+        plural(deferred.length, 'службу', 'службы', 'служб') + ': needrestart сам их не перезапускает, потому что это может оборвать сеанс, остановить контейнеры или сеть. ' +
+        'Их надёжнее обновить перезагрузкой сервера.</div>');
+    }
+    html.push('<div class="aptm-scroll" style="max-height:240px"><table class="aptm-table"><tbody>' +
+      safe.map(function (s) { return svcRow(jobId, s, false); }).join('') +
+      deferred.map(function (s) { return svcRow(jobId, s, true); }).join('') +
+      '</tbody></table></div></div>');
+    return html.join('');
+  }
+
+  function restartServices(jobId, services, $btn) {
+    var $rows = $root.find('[data-svc-row]').filter(function () { return services.indexOf($(this).attr('data-svc-row')) !== -1; });
+    $btn.prop('disabled', true);
+    $rows.find('.aptm-svc-state').text('перезапускаю…');
+    $rows.find('[data-act="restart"]').prop('disabled', true);
+    api('restart_services', { id: jobId, services: JSON.stringify(services) }).then(function (res) {
+      var bad = 0;
+      $rows.each(function () {
+        var s = $(this).attr('data-svc-row'), r = res.data[s];
+        if (r === 'ok') {
+          $(this).find('.aptm-svc-state').html('<span class="aptm-tag ok">перезапущена</span>');
+        } else {
+          bad++;
+          $(this).find('.aptm-svc-state').html('<span class="aptm-tag sec">' + esc(r || 'ошибка') + '</span>');
+          $(this).find('[data-act="restart"]').prop('disabled', false);
+        }
+      });
+      layer.msg(esc(res.msg), { icon: bad ? 2 : 1, time: bad ? 6000 : 2500 });
+      if (!bad && $btn.data('act') === 'restart-all') $btn.text('Готово');
+      else $btn.prop('disabled', false);
+    }, function () {
+      $rows.find('.aptm-svc-state').text('');
+      $rows.find('[data-act="restart"]').prop('disabled', false);
+      $btn.prop('disabled', false);
+    });
   }
 
   function loadHistory() {
@@ -808,11 +861,19 @@
         break;
       case 'open-job': openJob(String($b.data('id')), true); break;
       case 'restart':
-        $b.prop('disabled', true);
-        api('restart_service', { id: String($b.data('id')), service: String($b.data('svc')) }).then(function (res) {
-          layer.msg(esc(res.msg), { icon: 1 });
-          $b.text('перезапущена');
-        }, function () { $b.prop('disabled', false); });
+        if ($b.attr('data-deferred')) {
+          layer.confirm('needrestart сам не перезапускает ' + esc(String($b.data('svc'))) +
+            ': это может оборвать сеанс, остановить контейнеры или сеть. Всё равно перезапустить?',
+            { title: 'Перезапуск службы', btn: ['Перезапустить', 'Отмена'], closeBtn: 2 }, function (idx) {
+              layer.close(idx);
+              restartServices(String($b.data('id')), [String($b.data('svc'))], $b);
+            });
+        } else {
+          restartServices(String($b.data('id')), [String($b.data('svc'))], $b);
+        }
+        break;
+      case 'restart-all':
+        restartServices(String($b.data('id')), JSON.parse($b.attr('data-svcs')), $b);
         break;
     }
   });

@@ -340,6 +340,52 @@ def needrestart_mode():
     }
 
 
+NR_OVERRIDE_RE = re.compile(r'^\s*qr\((.*)\)\s*=>\s*([01])\s*,', re.M)
+# Своё к списку needrestart: перезапуск containerd роняет контейнеры так же, как перезапуск docker
+EXTRA_DEFERRED = [r'^containerd']
+# Если конфиг needrestart не прочитался, хотя бы самое опасное
+DEFAULT_DEFERRED = [r'^dbus', r'^docker', r'^systemd-logind', r'^user@\d+\.service',
+                    r'^getty@.+\.service', r'^unattended-upgrades\.service$']
+
+
+def parse_override_rc(text):
+    """Регулярки из $nrconf{override_rc}, которые needrestart сам не перезапускает (=> 0).
+    В Perl это qr(...); то, что встречается в стандартном конфиге, Python понимает так же."""
+    patterns = []
+    for m in NR_OVERRIDE_RE.finditer(text):
+        if m.group(2) != '0':
+            continue
+        try:
+            patterns.append(re.compile(m.group(1)))
+        except re.error:
+            continue
+    return patterns
+
+
+def deferred_patterns():
+    conf_d = os.path.join(NR_DIR, 'conf.d')
+    files = [os.path.join(NR_DIR, 'needrestart.conf')]
+    try:
+        files += [os.path.join(conf_d, f) for f in sorted(os.listdir(conf_d)) if f.endswith('.conf')]
+    except OSError:
+        pass
+    patterns = []
+    for path in files:
+        patterns += parse_override_rc(_read(path))
+    if not patterns:
+        patterns = [re.compile(p) for p in DEFAULT_DEFERRED]
+    return patterns + [re.compile(p) for p in EXTRA_DEFERRED]
+
+
+def split_services(services, patterns=None):
+    """Делит службы на те, что можно перезапустить пачкой, и те, что лучше оставить до перезагрузки."""
+    patterns = deferred_patterns() if patterns is None else patterns
+    safe, deferred = [], []
+    for s in services:
+        (deferred if any(p.search(s) for p in patterns) else safe).append(s)
+    return safe, deferred
+
+
 def set_needrestart_mode(auto):
     """auto=True — перезапускать службы самому ('a', как в Ubuntu по умолчанию), False — только список.
 
@@ -698,9 +744,11 @@ def job_results(job_id):
     d = _job_dir(job_id)
     auto = parse_simulation(_read(os.path.join(d, 'autoremove.txt')))
     nr = parse_needrestart(_read(os.path.join(d, 'needrestart.txt')))
+    _, deferred = split_services(nr['services'])
     return {
         'autoremove': [p['name'] for p in auto['remove']],
         'services': nr['services'],
+        'deferred': deferred,
         'kernel_reboot': nr['kernel_reboot'],
         'reboot': reboot_required(),
     }
