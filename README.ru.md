@@ -1,4 +1,4 @@
-# APT Manager для aaPanel
+# <img src="apt_manager/icon.png" width="48" align="top" alt=""> APT Manager для aaPanel
 
 [English](README.md)
 

@@ -1,4 +1,4 @@
-# APT Manager for aaPanel
+# <img src="apt_manager/icon.png" width="48" align="top" alt=""> APT Manager for aaPanel
 
 [![tests](https://github.com/erneywhite/aapanel-apt-manager/actions/workflows/tests.yml/badge.svg)](https://github.com/erneywhite/aapanel-apt-manager/actions/workflows/tests.yml)
 
