@@ -198,9 +198,11 @@
     $root.css('height', h + 'px');
     return true;
   }
-  if (!layout()) {
-    var tries = 0, t = setInterval(function () { if (layout() || ++tries > 20) clearInterval(t); }, 50);
-  }
+  // layer после вставки сам центрирует окно по его первоначальной высоте и перетирает top,
+  // поэтому раскладку повторяем ещё несколько раз после открытия. Постоянно (MutationObserver)
+  // не следим: тогда окно нельзя было бы перетащить мышкой.
+  layout();
+  [50, 150, 400, 1000].forEach(function (ms) { setTimeout(layout, ms); });
   $(window).off('resize.aptm').on('resize.aptm', function () {
     if (!document.body.contains($root[0])) { $(window).off('resize.aptm'); return; }
     layout();
