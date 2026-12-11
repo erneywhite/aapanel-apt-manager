@@ -36,6 +36,14 @@ The full list of installed packages, filterable by: installed manually or pulled
 
 Every action runs as a background job with a live log. You can close the plugin window: the job keeps running, and next time the plugin shows that it is still in progress. Logs of past jobs stay in the history.
 
+### Repositories
+
+All apt sources in both formats (one-line `.list` and deb822 `.sources`) in one view: address, suites, components, signing key, enabled or not. Each entry is marked as official Ubuntu, Ubuntu Pro or third-party, and third-party repositories without `signed-by` are flagged: their packages are accepted if signed by any key in the global trusted keyring, not just the project's own key.
+
+You can switch any entry on or off, edit a source file in place or delete it. Before anything is written, apt itself parses the new sources from a temporary copy; if it reports an error, nothing changes on disk. Every change keeps a copy of the previous files, and the change history has a button to go back. Files written by Ubuntu Pro (`ubuntu-esm-*.sources`) are read-only, since `pro` would overwrite any edits.
+
+The Ubuntu mirror can be switched to a country mirror or your own address. The plugin first tests the mirrors from the server: response time and how fresh their package lists are, taken from the date in `InRelease`. Only the main mirror changes; security updates keep coming from security.ubuntu.com.
+
 ### Automatic updates
 
 Shows whether unattended-upgrades is enabled and what it installed recently, the kernel and Livepatch state (whether the running kernel is supported, whether patches are applied, until when the server can go without a reboot) and the enabled Ubuntu Pro services.
@@ -50,7 +58,9 @@ It will not install `nginx`, `apache2`, `mysql-server`, `mariadb-*`, `php*`, `re
 
 It will not remove `openssh-server`, `sudo`, `apt`, `systemd` or the kernel the server is running on, since that can lock you out of the server. If you really need it, do it in a terminal.
 
-`dist-upgrade`, upgrading to a new Ubuntu release and editing `sources.list` are left out on purpose. After those operations a server may fail to boot, and they are better run where you can watch every step.
+`dist-upgrade` and upgrading to a new Ubuntu release are left out on purpose. After those operations a server may fail to boot, and they are better run where you can watch every step.
+
+Adding new third-party repositories is not supported either. That means importing someone's signing key, and the safe way to do it is to compare the key fingerprint with the project's website by hand. Existing repositories can be switched off, edited or removed.
 
 All checks happen on the server: before starting a job it simulates the operation again and re-checks it, so a request that bypasses the UI is blocked as well.
 
@@ -81,6 +91,7 @@ Uninstalling the plugin removes its files, job logs and the needrestart mode fil
 ```
 apt_manager/
   apt_core.py          apt logic: output parsing, safety checks, commands, background jobs
+  apt_sources.py       apt sources: parsing both formats, edits, validation, backups, mirrors
   apt_manager_main.py  methods called by the plugin window
   index.html           user interface
   info.json, install.sh, icon.png

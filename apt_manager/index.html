@@ -95,6 +95,22 @@
 .aptm-switch input:focus-visible + .track{outline:2px solid var(--a-accent);outline-offset:2px}
 .aptm-section{margin-top:18px}
 .aptm-section h4{margin:0 0 8px;font-size:13px}
+.aptm-file{border:1px solid var(--a-border);border-radius:6px;margin-bottom:10px;overflow:clip}
+.aptm-file-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 10px;background:var(--a-bg-soft);border-bottom:1px solid var(--a-border)}
+.aptm-file-head .grow{flex:1}
+.aptm-file .aptm-table td{border-bottom-color:var(--a-border)}
+.aptm-file .aptm-table tr:last-child td{border-bottom:0}
+.aptm-off td{opacity:.5}
+.aptm-off td:first-child{opacity:1}
+.aptm-mini-switch{display:inline-flex;cursor:pointer}
+.aptm-mini-switch input{position:absolute;opacity:0;pointer-events:none}
+.aptm-mini-switch .track{width:30px;height:16px;border-radius:8px;background:var(--a-border);position:relative;transition:background .15s}
+.aptm-mini-switch .track:after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
+.aptm-mini-switch input:checked + .track{background:var(--a-accent)}
+.aptm-mini-switch input:checked + .track:after{left:16px}
+.aptm-mini-switch input:disabled + .track{opacity:.45;cursor:not-allowed}
+.aptm-editor{width:100%;font-family:Menlo,Consolas,monospace;font-size:12px;line-height:1.5;padding:10px 12px;
+  border:1px solid var(--a-border);border-radius:6px;background:#1e1f22;color:#d4d4d4;resize:vertical;tab-size:4}
 .aptm-kv .k{color:var(--a-muted)}
 </style>
 
@@ -105,6 +121,7 @@
     <button class="aptm-tab on" data-tab="updates">Обновления<span class="cnt" id="aptm-upd-cnt" style="display:none"></span></button>
     <button class="aptm-tab" data-tab="packages">Пакеты</button>
     <button class="aptm-tab" data-tab="jobs">Задачи</button>
+    <button class="aptm-tab" data-tab="repos">Репозитории</button>
     <button class="aptm-tab" data-tab="auto">Автообновления</button>
   </div>
 
@@ -173,6 +190,10 @@
     <div id="aptm-history"></div>
   </div>
 
+  <div class="aptm-pane" data-pane="repos">
+    <div id="aptm-repos"><div class="aptm-empty">Загрузка…</div></div>
+  </div>
+
   <div class="aptm-pane" data-pane="auto">
     <div id="aptm-auto"><div class="aptm-empty">Загрузка…</div></div>
   </div>
@@ -208,7 +229,7 @@
     layout();
   });
 
-  var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null, svc: null };
+  var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null, svc: null, repos: null };
   var INSTALLED_LIMIT = 300;
 
   // ---------------------------------------------------------------- утилиты
@@ -273,6 +294,7 @@
     $root.find('.aptm-tab').removeClass('on').filter('[data-tab="' + name + '"]').addClass('on');
     $root.find('.aptm-pane').removeClass('on').filter('[data-pane="' + name + '"]').addClass('on');
     if (name === 'auto') loadAuto();
+    if (name === 'repos') loadRepos();
     if (name === 'jobs') loadHistory();
     if (name === 'packages') loadHeld();
   }
@@ -848,6 +870,136 @@
     return html.join('');
   }
 
+  // ---------------------------------------------------------------- репозитории
+
+  var ORIGIN_TAGS = {
+    ubuntu: '<span class="aptm-tag ok">Ubuntu</span>',
+    pro: '<span class="aptm-tag ok" title="Ubuntu Pro: этим файлом управляет команда pro">Ubuntu Pro</span>',
+    third: '<span class="aptm-tag muted">сторонний</span>'
+  };
+
+  function loadRepos() {
+    return api('sources_list').then(function (res) {
+      state.repos = res.data;
+      renderRepos();
+    }, function () { $('#aptm-repos').html('<div class="aptm-empty">Не удалось прочитать источники</div>'); });
+  }
+
+  function renderRepos(mirrorResults) {
+    var d = state.repos, html = [];
+    // зеркало
+    html.push('<div class="aptm-section" style="margin-top:0"><h4>Зеркало Ubuntu</h4><div class="aptm-bar">' +
+      '<span>Сейчас: <span class="pk">' + (d.mirror.length ? esc(d.mirror.join(', ')) : 'не найдено') + '</span></span>' +
+      '<span class="grow"></span><button class="aptm-btn" data-act="mirror-test">Проверить зеркала</button></div>' +
+      '<div class="aptm-muted">Меняется только основное зеркало (обычные пакеты и обновления). Обновления безопасности по-прежнему идут с security.ubuntu.com.</div>');
+    if (mirrorResults) html.push(mirrorTable(mirrorResults));
+    html.push('</div>');
+
+    // файлы
+    html.push('<div class="aptm-section"><div class="aptm-bar" style="margin-bottom:8px"><h4 style="margin:0">Источники</h4><span class="grow"></span>' +
+      '<button class="aptm-btn" data-act="check">Проверить обновления</button></div>');
+    d.files.forEach(function (f) {
+      var ro = f.managed === 'pro', isMain = f.path === '/etc/apt/sources.list';
+      html.push('<div class="aptm-file"><div class="aptm-file-head"><span class="pk">' + esc(f.path) + '</span>' +
+        '<span class="aptm-tag muted">' + (f.format === 'deb822' ? 'deb822' : 'однострочный') + '</span>' +
+        (ro ? '<span class="aptm-muted">управляется командой pro, только просмотр</span>' : '') +
+        '<span class="grow"></span>' +
+        (ro ? '' : '<button class="aptm-btn sm" data-act="file-edit" data-file="' + esc(f.path) + '">редактировать</button>' +
+          (isMain ? '' : '<button class="aptm-btn sm danger" data-act="file-delete" data-file="' + esc(f.path) + '">удалить файл</button>')) +
+        '</div>');
+      if (!f.entries.length) {
+        html.push('<div class="aptm-muted" style="padding:8px 10px">Записей нет' + (f.size ? ', только комментарии' : '') + '</div></div>');
+        return;
+      }
+      html.push('<table class="aptm-table"><tbody>' + f.entries.map(function (e) {
+        var tags = ORIGIN_TAGS[e.origin] + (e.role === 'security' ? '<span class="aptm-tag sec">security</span>' : '') +
+          (e.types.indexOf('deb-src') !== -1 && e.types.indexOf('deb') === -1 ? '<span class="aptm-tag muted">исходники</span>' : '') +
+          (e.no_key ? '<span class="aptm-tag hold" title="Не указан signed-by: пакеты из этого репозитория примутся с подписью любого ключа из общего доверенного набора, а не только ключа этого проекта">ключ не указан</span>' : '');
+        return '<tr class="' + (e.enabled ? '' : 'aptm-off') + '"><td style="width:44px">' +
+          '<label class="aptm-mini-switch" title="' + (e.enabled ? 'Выключить' : 'Включить') + '"><input type="checkbox" class="aptm-repo-toggle"' +
+          (e.enabled ? ' checked' : '') + (ro ? ' disabled' : '') + ' data-file="' + esc(f.path) + '" data-pos="' + e.pos + '" data-uri="' + esc(e.uris[0] || '') + '">' +
+          '<span class="track"></span></label></td>' +
+          '<td><span class="pk">' + esc(e.uris.join(' ')) + '</span>' + tags +
+          '<div class="aptm-muted">' + esc(e.suites.join(' ')) + (e.components.length ? ' · ' + esc(e.components.join(' ')) : '') +
+          (e.signed_by ? ' · ключ ' + esc(e.signed_by) : '') + '</div></td></tr>';
+      }).join('') + '</tbody></table></div>');
+    });
+    if (d.ignored.length) {
+      html.push('<div class="aptm-muted">apt не читает эти файлы из-за имени (нужно .list или .sources): ' + esc(d.ignored.join(', ')) + '</div>');
+    }
+    html.push('</div>');
+
+    // история
+    html.push('<div class="aptm-section"><h4>История правок</h4>');
+    if (!d.backups.length) html.push('<div class="aptm-muted">Правок через плагин ещё не было. Перед каждой правкой плагин сохраняет копию файлов, и её можно вернуть.</div>');
+    else {
+      html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' + d.backups.map(function (b) {
+        return '<tr><td class="aptm-muted" style="white-space:nowrap;width:110px">' + fmtTime(b.time) + '</td><td>' + esc(b.reason) +
+          '<div class="aptm-muted">' + esc(Object.keys(b.files).join(', ')) + '</div></td>' +
+          '<td class="act"><button class="aptm-btn sm" data-act="sources-restore" data-id="' + esc(b.id) + '" data-reason="' + esc(b.reason) + '">вернуть как было до этого</button></td></tr>';
+      }).join('') + '</tbody></table></div>');
+    }
+    html.push('</div>');
+    $('#aptm-repos').html(html.join(''));
+  }
+
+  function mirrorTable(r) {
+    var cur = state.repos.mirror;
+    var rows = r.results.slice().sort(function (a, b) {
+      return (a.ok ? a.ms : 1e9) - (b.ok ? b.ms : 1e9);
+    }).map(function (m) {
+      var isCur = cur.indexOf(m.uri) !== -1;
+      var stale = m.ok && m.age_hours !== null && m.age_hours > 36;
+      return '<tr><td><span class="pk">' + esc(m.uri) + '</span>' + (isCur ? '<span class="aptm-tag ok">сейчас</span>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + (m.ok ? m.ms + ' мс' : '<span class="aptm-tag sec" title="' + esc(m.error) + '">не отвечает</span>') + '</td>' +
+        '<td style="white-space:nowrap">' + (m.ok ? (m.age_hours === null ? '?' :
+          '<span' + (stale ? ' class="aptm-tag sec" title="Зеркало давно не обновлялось"' : '') + '>списки ' +
+          (m.age_hours < 1 ? 'свежие' : m.age_hours + ' ч назад') + '</span>') : '') + '</td>' +
+        '<td class="act">' + (m.ok && !isCur ? '<button class="aptm-btn sm" data-act="mirror-set" data-uri="' + esc(m.uri) + '">выбрать</button>' : '') + '</td></tr>';
+    }).join('');
+    return '<div class="aptm-scroll" style="margin-top:10px"><table class="aptm-table"><thead><tr><th>Зеркало (' + esc(r.suite) + ')</th><th>Ответ</th><th>Свежесть</th><th></th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>' +
+      '<div class="aptm-bar" style="margin-top:8px"><input class="aptm-input" id="aptm-mirror-custom" placeholder="Свой адрес, например https://mirror.example.com/ubuntu/" style="width:420px">' +
+      '<button class="aptm-btn" data-act="mirror-custom">Проверить свой</button></div>' +
+      '<div class="aptm-muted">Время ответа меряется с этого сервера. Свежесть берётся из даты в InRelease: обычно ей меньше суток.</div>';
+  }
+
+  function testMirrors(extra) {
+    var list = state.repos.presets.slice();
+    state.repos.mirror.forEach(function (u) { if (list.indexOf(u) === -1) list.unshift(u); });
+    if (extra) list.unshift(extra);
+    var load = layer.msg('Проверяю ' + list.length + ' ' + plural(list.length, 'зеркало', 'зеркала', 'зеркал') + '…', { icon: 16, time: 0, shade: 0.2 });
+    api('mirror_test', { uris: JSON.stringify(list) }).then(function (res) {
+      layer.close(load);
+      renderRepos(res.data);
+    }, function () { layer.close(load); });
+  }
+
+  function afterSourcesChange(res) {
+    layer.msg(esc(res.msg), { icon: 1, time: 4000 });
+    loadRepos();
+  }
+
+  function editFile(path) {
+    api('source_file_get', { file: path }).then(function (res) {
+      var h = Math.max(260, window.innerHeight - 320);
+      var idx = layer.open({
+        type: 1, title: esc(path), area: ['900px', 'auto'], closeBtn: 2, shadeClose: false,
+        content: '<div class="aptm aptm-confirm" style="min-height:0"><textarea class="aptm-editor" id="aptm-src-editor" spellcheck="false" style="height:' + h + 'px">' +
+          esc(res.data.text) + '</textarea>' +
+          '<p class="aptm-muted">Перед сохранением apt проверит новый текст на временной копии. Если он ему не понравится, файл не изменится. Старая версия попадёт в историю правок.</p></div>',
+        btn: ['Сохранить', 'Отмена'],
+        yes: function () {
+          var text = $('#aptm-src-editor').val();
+          api('source_file_save', { file: path, text: text }).then(function (r) {
+            layer.close(idx);
+            afterSourcesChange(r);
+          });
+        }
+      });
+    });
+  }
+
   // ---------------------------------------------------------------- события
 
   $root.on('click', '.aptm-tab', function () { showTab($(this).data('tab')); });
@@ -861,6 +1013,12 @@
   $root.on('click', '.aptm-seg button', function () { showMode($(this).data('mode')); });
   $root.on('input', '#aptm-inst-q', renderInstalled);
   $root.on('change', '#aptm-inst-kind, #aptm-inst-sort', renderInstalled);
+  $root.on('change', '.aptm-repo-toggle', function () {
+    var box = this, on = box.checked, $b = $(box);
+    box.disabled = true;
+    api('source_toggle', { file: $b.attr('data-file'), pos: $b.attr('data-pos'), uri: $b.attr('data-uri'), enable: on ? 1 : 0 })
+      .then(afterSourcesChange, function () { box.checked = !on; box.disabled = false; });
+  });
   $root.on('change', '#aptm-nr-auto', function () {
     var box = this, on = box.checked;
     box.disabled = true;
@@ -892,6 +1050,37 @@
       case 'info': pkgInfo(name); break;
       case 'search': search(); break;
       case 'installed-reload': loadInstalled(); break;
+      case 'mirror-test': testMirrors(); break;
+      case 'mirror-custom':
+        var custom = $.trim($('#aptm-mirror-custom').val());
+        if (!custom) { layer.msg('Введите адрес зеркала'); break; }
+        testMirrors(custom);
+        break;
+      case 'mirror-set':
+        var uri = String($b.data('uri'));
+        layer.confirm('Переключить основное зеркало Ubuntu на ' + esc(uri) + '? Перед заменой плагин сохранит копию файла, вернуть можно в истории правок.',
+          { title: 'Смена зеркала', btn: ['Переключить', 'Отмена'], closeBtn: 2 }, function (idx) {
+            layer.close(idx);
+            api('mirror_set', { uri: uri }).then(afterSourcesChange);
+          });
+        break;
+      case 'file-edit': editFile(String($b.data('file'))); break;
+      case 'file-delete':
+        var file = String($b.data('file'));
+        layer.confirm('Удалить ' + esc(file) + '? apt перестанет брать пакеты из этих репозиториев. Копия файла останется в истории правок.',
+          { title: 'Удаление источника', btn: ['Удалить', 'Отмена'], closeBtn: 2 }, function (idx) {
+            layer.close(idx);
+            api('source_file_delete', { file: file }).then(afterSourcesChange);
+          });
+        break;
+      case 'sources-restore':
+        var bid = String($b.data('id'));
+        layer.confirm('Вернуть файлы к состоянию до правки «' + esc(String($b.data('reason'))) + '»? Текущее состояние тоже сохранится в историю.',
+          { title: 'Откат', btn: ['Вернуть', 'Отмена'], closeBtn: 2 }, function (idx) {
+            layer.close(idx);
+            api('sources_restore', { id: bid }).then(afterSourcesChange);
+          });
+        break;
       case 'purge-config-all':
         confirmAction('purge', state.installed.filter(function (p) { return p.config_only; })
           .map(function (p) { return p.name; }).slice(0, 200));

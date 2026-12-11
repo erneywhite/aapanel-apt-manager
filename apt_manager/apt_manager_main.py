@@ -15,10 +15,12 @@ if PLUGIN_DIR not in sys.path:
 import importlib  # noqa: E402
 
 import apt_core as core  # noqa: E402
+import apt_sources as sources  # noqa: E402
 
-# Процесс панели живёт долго и держит модуль в памяти: без reload новая версия
-# apt_core после обновления плагина подхватилась бы только после перезапуска панели.
+# Процесс панели живёт долго и держит модули в памяти: без reload новые версии
+# после обновления плагина подхватились бы только после перезапуска панели.
 core = importlib.reload(core)
+sources = importlib.reload(sources)
 
 
 def ok(data=None, msg=''):
@@ -290,6 +292,91 @@ class apt_manager_main:
     @guarded
     def unhold(self, get):
         return self._mark(get, 'unhold')
+
+    # ------------------------------------------------------------ репозитории
+    # Файл приходит в поле file (name занято роутером панели). Все записи идут через
+    # sources.write_changes: проверка парсером apt, бэкап, атомарная замена.
+
+    def _editable(self, get):
+        path = sources.resolve(arg(get, 'file', ''))
+        for f in sources.list_sources()['files']:
+            if f['path'] == path and f['managed'] == 'pro':
+                raise core.AptError('Этот файл пишет команда pro и перезапишет правки. '
+                                    'Выключить ESM можно командой pro disable esm-apps или esm-infra.')
+        return path
+
+    @guarded
+    def sources_list(self, get):
+        data = sources.list_sources()
+        data['mirror'], data['suite'] = sources.current_archive()
+        data['presets'] = sources.MIRROR_PRESETS
+        data['backups'] = sources.list_backups(10)
+        return ok(data)
+
+    @guarded
+    def source_toggle(self, get):
+        path = self._editable(get)
+        try:
+            pos = int(arg(get, 'pos', -1))
+        except ValueError:
+            return err('Неверная позиция записи')
+        enable = arg_bool(get, 'enable')
+        text = core._read(path)
+        new = sources.toggle(path, text, pos, enable, arg(get, 'uri', ''))
+        if new == text:
+            return ok(msg='Ничего не изменилось')
+        sources.write_changes({path: new}, '%s репозиторий в %s' % ('Включён' if enable else 'Выключен', os.path.basename(path)))
+        return ok(msg='Репозиторий %s. Чтобы apt увидел изменения, проверьте обновления.' % ('включён' if enable else 'выключен'))
+
+    @guarded
+    def source_file_get(self, get):
+        path = sources.resolve(arg(get, 'file', ''))
+        return ok({'path': path, 'format': sources.fmt_of(path), 'text': core._read(path)})
+
+    @guarded
+    def source_file_save(self, get):
+        path = self._editable(get)
+        sources.write_changes({path: arg(get, 'text', '')}, 'Правка %s' % os.path.basename(path))
+        return ok(msg='Сохранено. Чтобы apt увидел изменения, проверьте обновления.')
+
+    @guarded
+    def source_file_delete(self, get):
+        path = self._editable(get)
+        if path == sources.SOURCES_LIST:
+            return err('Основной sources.list не удаляется, его можно только отредактировать')
+        if not os.path.exists(path):
+            return err('Файла уже нет')
+        sources.write_changes({path: None}, 'Удалён %s' % os.path.basename(path))
+        return ok(msg='Файл удалён, копия осталась в истории правок')
+
+    @guarded
+    def sources_restore(self, get):
+        sources.restore_backup(arg(get, 'id', ''))
+        return ok(msg='Источники возвращены. Чтобы apt увидел изменения, проверьте обновления.')
+
+    @guarded
+    def mirror_test(self, get):
+        try:
+            uris = json.loads(arg(get, 'uris', '[]'))
+        except ValueError:
+            return err('Неверный список зеркал')
+        if not isinstance(uris, list) or not uris or len(uris) > 20:
+            return err('Нужно от 1 до 20 зеркал')
+        uris = [sources.normalize_mirror(u) for u in uris]
+        _, suite = sources.current_archive()
+        suite = suite or 'noble-updates'
+        # зеркала проверяем параллельно: по очереди 13 штук с таймаутом 10 секунд это слишком долго
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda u: sources.test_mirror(u, suite), uris))
+        return ok({'suite': suite, 'results': results})
+
+    @guarded
+    def mirror_set(self, get):
+        bid, n = sources.set_mirror(arg(get, 'uri', ''))
+        return ok({'backup': bid, 'changed': n},
+                  'Зеркало заменено в %d %s. Проверьте обновления, чтобы apt скачал списки с нового зеркала.'
+                  % (n, 'записи' if n == 1 else 'записях'))
 
     # ------------------------------------------------------------ unattended-upgrades
 
