@@ -192,7 +192,16 @@
 
   function alive() { return document.body.contains($root[0]); }
 
+  // action, name и s панель читает из запроса сама (/plugin?action=a&name=apt_manager&s=...):
+  // такое поле в POST перебивает её маршрут, и вместо нашего метода приходит чужая ошибка
+  var RESERVED = ['action', 'name', 's'];
+
   function api(method, data) {
+    var clash = RESERVED.filter(function (k) { return data && k in data; });
+    if (clash.length) {
+      layer.msg('Ошибка плагина: поле ' + clash.join(', ') + ' занято панелью', { icon: 2 });
+      return Promise.reject(new Error('reserved field ' + clash.join(',')));
+    }
     return new Promise(function (resolve, reject) {
       $.post('/plugin?action=a&name=apt_manager&s=' + method, data || {}, function (res) {
         if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { } }
@@ -526,10 +535,12 @@
     if (q.length < 2) { layer.msg('Введите хотя бы 2 символа'); return; }
     $('#aptm-search').html('<div class="aptm-empty">Ищу…</div>');
     api('search', { q: q, names_only: $('#aptm-names-only').is(':checked') ? 1 : 0 }).then(function (res) {
-      if (!res.data.length) { $('#aptm-search').html('<div class="aptm-empty">Ничего не нашлось' + ($('#aptm-names-only').is(':checked') ? '. Попробуйте снять галку «только в именах».' : '') + '</div>'); return; }
-      $('#aptm-search').html((res.data.length >= 100 ? '<div class="aptm-muted" style="margin-bottom:6px">Показаны первые 100, уточните запрос</div>' : '') +
+      var items = res.data.items, total = res.data.total;
+      if (!items.length) { $('#aptm-search').html('<div class="aptm-empty">Ничего не нашлось' + ($('#aptm-names-only').is(':checked') ? '. Попробуйте снять галку «только в именах».' : '') + '</div>'); return; }
+      $('#aptm-search').html('<div class="aptm-muted" style="margin-bottom:6px">Найдено ' + total + ' ' + plural(total, 'пакет', 'пакета', 'пакетов') +
+        (total > items.length ? ', показаны первые ' + items.length + ': точные совпадения и начинающиеся с запроса идут сверху' : '') + '</div>' +
         '<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>Пакет</th><th>Версия</th><th></th></tr></thead><tbody>' +
-        res.data.map(function (p) { return pkgRow(p, true); }).join('') + '</tbody></table></div>');
+        items.map(function (p) { return pkgRow(p, true); }).join('') + '</tbody></table></div>');
     }, function () { $('#aptm-search').html('<div class="aptm-empty">Поиск не удался</div>'); });
   }
 
@@ -606,7 +617,7 @@
   }
 
   function pkgInfo(name) {
-    api('pkg_info', { name: name }).then(function (res) {
+    api('pkg_info', { pkg: name }).then(function (res) {
       var p = res.data;
       var desc = esc(p.description).replace(/\n/g, '<br>');
       var rows = [

@@ -296,15 +296,21 @@ def parse_livepatch(text):
     }
 
 
-def parse_search(text, limit=100):
+SEARCH_LIMIT = 500
+
+
+def parse_search(text, query='', limit=SEARCH_LIMIT):
+    """Разбирает apt-cache search. Сначала сортирует, потом режет: apt выдаёт по алфавиту,
+    и точное совпадение (tree) иначе тонет за сотней librust-*-tree-dev."""
     items = []
     for line in text.splitlines():
         name, sep, desc = line.partition(' - ')
         if sep and PKG_RE.match(name.strip()):
             items.append({'name': name.strip(), 'desc': desc.strip()})
-        if len(items) >= limit:
-            break
-    return items
+    q = query.strip().lower()
+    items.sort(key=lambda it: (it['name'] != q, not it['name'].startswith(q),
+                               q not in it['name'], it['name']))
+    return items[:limit], len(items)
 
 
 # ---------------------------------------------------------------- проверки

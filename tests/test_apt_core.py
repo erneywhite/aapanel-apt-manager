@@ -90,8 +90,17 @@ class Parsers(unittest.TestCase):
         self.assertNotIn('nosuchpackage-xyz', p)
 
     def test_search(self):
-        self.assertEqual(core.parse_search(fx('search.txt')),
-                         [{'name': 'ncdu', 'desc': 'ncurses disk usage viewer'}])
+        self.assertEqual(core.parse_search(fx('search.txt'), 'ncdu'),
+                         ([{'name': 'ncdu', 'desc': 'ncurses disk usage viewer'}], 1))
+
+    def test_search_exact_match_survives_limit(self):
+        # apt выдаёт по алфавиту: сотня librust-*-tree-dev раньше самого tree
+        lines = ['librust-x%03d-tree-dev - Rust crate' % i for i in range(150)]
+        lines += ['tree - displays an indented directory tree', 'treeline - tree outliner']
+        items, total = core.parse_search('\n'.join(lines), 'tree', limit=100)
+        self.assertEqual(total, 152)
+        self.assertEqual(len(items), 100)
+        self.assertEqual([i['name'] for i in items[:2]], ['tree', 'treeline'])
 
     def test_needrestart(self):
         nr = core.parse_needrestart(fx('synthetic_needrestart.txt'))

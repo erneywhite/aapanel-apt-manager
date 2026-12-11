@@ -178,11 +178,9 @@ class apt_manager_main:
         code, out, e = core.run(cmd + query.split(), timeout=60)
         if code != 0:
             return err('apt-cache search: ' + (e or out).strip()[-300:])
-        items = core.parse_search(out)
-        # точное совпадение имени поднимаем наверх
-        items.sort(key=lambda it: (it['name'] != query, not it['name'].startswith(query), it['name']))
+        items, total = core.parse_search(out, query)
         self._annotate(items)
-        return ok(items)
+        return ok({'items': items, 'total': total})
 
     def _annotate(self, items):
         if not items:
@@ -197,9 +195,10 @@ class apt_manager_main:
             it['held'] = it['name'] in held
             it['panel_conflict'] = bool(core.PANEL_CONFLICT_RE.match(it['name']))
 
+    # Имя пакета приходит в поле pkg: поле name занято роутером панели (name=apt_manager)
     @guarded
     def pkg_info(self, get):
-        name = core.check_packages([arg(get, 'name', '')])[0]
+        name = core.check_packages([arg(get, 'pkg', '')])[0]
         code, out, e = core.run(['apt-cache', 'show', '--no-all-versions', name], timeout=30)
         if code != 0 or not out.strip():
             return err('Пакет не найден: ' + name)
