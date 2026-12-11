@@ -394,8 +394,19 @@ def reboot_required():
     return {'packages': pkgs}
 
 
+UPDATE_STAMP = '/var/lib/apt/periodic/update-success-stamp'
+
+
 def last_update_time():
-    """Когда последний раз обновлялись списки пакетов (по самому свежему InRelease)."""
+    """Когда последний раз успешно обновлялись списки пакетов.
+
+    Ubuntu трогает update-success-stamp после каждого apt-get update (15update-stamp).
+    Файлы InRelease для этого не годятся: при «Hit» apt их не перезаписывает.
+    """
+    try:
+        return int(os.path.getmtime(UPDATE_STAMP))
+    except OSError:
+        pass
     best = 0
     base = '/var/lib/apt/lists'
     try:
