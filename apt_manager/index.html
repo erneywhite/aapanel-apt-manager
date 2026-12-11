@@ -131,7 +131,7 @@
           <option value="auto">поставленные как зависимости</option>
           <option value="upgradable">с обновлениями</option>
           <option value="held">замороженные</option>
-          <option value="config">остались только конфиги</option>
+          <option value="config">удалённые, но со следами (rc)</option>
           <option value="broken">недоустановленные</option>
         </select>
         <select class="aptm-input" id="aptm-inst-sort" style="width:auto">
@@ -369,11 +369,24 @@
             return esc(p.name) + ' <span class="aptm-muted">' + esc(p.new) + '</span>';
           }));
         }
+        var conf = s.conffiles || {};
         if (s.remove.length) {
           html.push('<h4 class="bad">Будет удалено: ' + s.remove.length + '</h4>' + pkgList(s.remove, function (p) { return esc(p.name); }));
+          var kept = s.remove.filter(function (p) { return conf[p.name]; });
+          if (kept.length) {
+            html.push('<p class="aptm-muted">Конфиги останутся на месте (' + kept.map(function (p) {
+              return esc(p.name) + ': ' + conf[p.name].length;
+            }).join(', ') + '). Если поставить пакет снова, он подхватит старые настройки. Удалить их вместе с программой можно кнопкой «удалить с конфигами».</p>');
+          }
         }
         if (s.purge.length) {
           html.push('<h4 class="bad">Будет удалено вместе с конфигами: ' + s.purge.length + '</h4>' + pkgList(s.purge, function (p) { return esc(p.name); }));
+          var files = [];
+          s.purge.forEach(function (p) { (conf[p.name] || []).forEach(function (f) { files.push(f); }); });
+          if (files.length) {
+            html.push('<h4 class="bad">Удалятся конфиги: ' + files.length + '</h4>' + pkgList(files, function (f) { return esc(f); }) +
+              '<p class="aptm-muted">Если вы их правили, сохраните копию заранее: восстановить будет нечем.</p>');
+          }
         }
         if (s.kept_back && s.kept_back.length && action === 'upgrade') {
           html.push('<p class="aptm-muted">Не обновятся (придержаны): ' + esc(s.kept_back.join(', ')) + '</p>');
@@ -495,7 +508,7 @@
   function pkgActions(p) {
     var b = [];
     if (p.config_only) {
-      return '<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="Пакет удалён, остались его конфиги">вычистить конфиги</button>';
+      return '<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="apt-get purge: убрать конфиги и служебные файлы удалённого пакета">вычистить следы</button>';
     }
     if (p.broken) {
       return '<button class="aptm-btn sm" data-act="dpkg-repair" title="Установка пакета не доделана">починить dpkg</button>';
@@ -514,8 +527,12 @@
     b.push(p.held
       ? '<button class="aptm-btn sm" data-act="unhold" data-name="' + esc(p.name) + '">разморозить</button>'
       : '<button class="aptm-btn sm" data-act="hold" data-name="' + esc(p.name) + '" title="apt-mark hold: не обновлять этот пакет">заморозить</button>');
-    b.push('<button class="aptm-btn sm danger" data-act="remove" data-name="' + esc(p.name) + '">удалить</button>');
-    b.push('<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="Удалить вместе с файлами настроек">purge</button>');
+    b.push('<button class="aptm-btn sm danger" data-act="remove" data-name="' + esc(p.name) + '"' +
+      (p.has_conffiles ? ' title="Программа удалится, её конфиги в /etc останутся"' : '') + '>удалить</button>');
+    // у пакета без конфигов purge делает то же самое, что remove, вторая кнопка только путает
+    if (p.has_conffiles) {
+      b.push('<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="apt-get purge: удалить и программу, и её конфиги">удалить с конфигами</button>');
+    }
     return b.join('');
   }
 
@@ -590,12 +607,12 @@
       (total ? ', ' + fmtSize(total) + ' на диске' : '') +
       (list.length > INSTALLED_LIMIT ? '. Показаны первые ' + INSTALLED_LIMIT + ', уточните фильтр' : '') + '</div>';
     if (kind === 'config' && list.length) {
-      head = '<div class="aptm-note warn" style="margin:0 0 10px">Эти пакеты удалены, но их файлы настроек остались. Обычно это остатки старых ядер и снесённых программ.' +
+      head = '<div class="aptm-note warn" style="margin:0 0 10px">Эти пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge (у старых ядер это остатки модулей). Обычно их можно смело вычистить.' +
         '<div style="margin-top:6px"><button class="aptm-btn sm danger" data-act="purge-config-all">Вычистить все остатки (' + Math.min(list.length, 200) + ')</button></div></div>';
     }
     if (!list.length) { $('#aptm-installed').html('<div class="aptm-empty">Ничего не подходит под фильтр</div>'); return; }
     var rows = list.slice(0, INSTALLED_LIMIT).map(function (p) {
-      var ver = p.config_only ? '<span class="aptm-muted">только конфиги</span>'
+      var ver = p.config_only ? '<span class="aptm-muted">удалён' + (p.conffiles ? ', осталось конфигов: ' + p.conffiles : ', остались служебные файлы') + '</span>'
         : p.broken ? '<span class="aptm-tag sec">не доустановлен</span>'
         : esc(p.installed) + (p.candidate && p.candidate !== p.installed ? ' <span class="aptm-muted">→ ' + esc(p.candidate) + '</span>' : '');
       var tags = (p.held ? '<span class="aptm-tag hold">заморожен</span>' : '') +

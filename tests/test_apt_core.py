@@ -132,6 +132,18 @@ class InstalledAndKernel(unittest.TestCase):
         self.assertTrue(items['half']['broken'])
         self.assertNotIn('gone', items)
 
+    def test_parse_conffiles_real(self):
+        # cron установлен, needrestart удалён (rc), у tree и старого модуля ядра конфигов нет
+        conf = core.parse_conffiles(fx('dpkg_conffiles.txt'))
+        self.assertEqual(sorted(conf), ['cron', 'needrestart'])
+        self.assertEqual(len(conf['cron']), 5)
+        self.assertEqual(conf['cron'][0], '/etc/default/cron')
+        self.assertEqual(len(conf['needrestart']), 17)
+
+    def test_parse_conffiles_flags(self):
+        text = 'foo\n /etc/foo.conf abc123 obsolete\n remove-on-upgrade /etc/foo.old def456\nbar\n\n'
+        self.assertEqual(core.parse_conffiles(text), {'foo': ['/etc/foo.conf', '/etc/foo.old']})
+
     def test_livepatch(self):
         lp = core.parse_livepatch(fx('livepatch.json'))
         self.assertEqual(lp['kernel'], '6.8.0-155.155-generic')

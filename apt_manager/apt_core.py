@@ -273,6 +273,38 @@ def parse_dpkg_list(text):
     return items
 
 
+# Конфиги берём из базы dpkg, а не из info/<пакет>.conffiles: у удалённых пакетов (rc)
+# этого файла уже нет, а список конфигов в базе остаётся
+CONFFILES_FORMAT = '${binary:Package}\n${Conffiles}\n'
+
+
+def parse_conffiles(text):
+    """Разбирает dpkg-query -f CONFFILES_FORMAT в {пакет: [пути]}.
+
+    Строка без отступа — имя пакета, строки с отступом — его конфиги вида
+    « /etc/x md5 [obsolete]»; новые dpkg могут писать флаг перед путём.
+    """
+    result, current = {}, None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if not line.startswith(' '):
+            current = line.strip()
+            continue
+        path = next((t for t in line.split() if t.startswith('/')), None)
+        if current and path:
+            result.setdefault(current, []).append(path)
+    return result
+
+
+def conffiles_for(names=None):
+    """{пакет: [конфиги]} для указанных пакетов или для всех, одним вызовом dpkg-query."""
+    cmd = ['dpkg-query', '-W', '-f', CONFFILES_FORMAT] + list(names or [])
+    # на неизвестное имя dpkg-query ругается, но по остальным выводит, поэтому код не проверяем
+    _, out, _ = run(cmd, timeout=60)
+    return parse_conffiles(out)
+
+
 def parse_livepatch(text):
     """Сводка из canonical-livepatch status --format json по ядру, на котором работает сервер."""
     try:

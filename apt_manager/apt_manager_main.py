@@ -113,6 +113,9 @@ class apt_manager_main:
             return ok({'no_simulation': True, 'action': action, 'title': core.ACTIONS[action]})
         sim['action'] = action
         sim['title'] = core.ACTIONS[action]
+        # Какие конфиги purge удалит, а remove оставит: показываем в окне подтверждения
+        touched = [p['name'] for p in sim['purge'] + sim['remove']]
+        sim['conffiles'] = core.conffiles_for(touched) if touched else {}
         return ok(sim)
 
     @guarded
@@ -188,11 +191,13 @@ class apt_manager_main:
         _, out, _ = core.run(['apt-cache', 'policy'] + [it['name'] for it in items], timeout=60)
         policy = core.parse_policy(out)
         held = set(self._held())
+        with_conf = core.conffiles_for([it['name'] for it in items])
         for it in items:
             p = policy.get(it['name'], {})
             it['installed'] = p.get('installed')
             it['candidate'] = p.get('candidate')
             it['held'] = it['name'] in held
+            it['has_conffiles'] = it['name'] in with_conf
             it['panel_conflict'] = bool(core.PANEL_CONFLICT_RE.match(it['name']))
 
     # Имя пакета приходит в поле pkg: поле name занято роутером панели (name=apt_manager)
@@ -227,10 +232,13 @@ class apt_manager_main:
         held = set(self._held())
         _, upg, _ = core.run(['apt', 'list', '--upgradable'], timeout=60)
         upgradable = {p['name']: p['new'] for p in core.parse_upgradable(upg)}
+        with_conf = core.conffiles_for()
         for it in items:
             it['manual'] = it['name'] in manual
             it['held'] = it['name'] in held
             it['candidate'] = upgradable.get(it['name'], it['installed'])
+            it['has_conffiles'] = it['name'] in with_conf
+            it['conffiles'] = len(with_conf.get(it['name'], []))
         return ok(items)
 
     def _held(self):
