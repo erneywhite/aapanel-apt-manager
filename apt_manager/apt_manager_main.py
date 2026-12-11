@@ -181,6 +181,9 @@ class apt_manager_main:
             # oneshot-службы после перезапуска законно стоят в inactive
             results[s] = 'ok' if state in ('active', 'activating', 'inactive') else state or 'unknown'
         failed = [s for s, r in results.items() if r != 'ok']
+        done = [s for s in services if s not in failed]
+        if done:
+            core.mark_restarted(job_id, done)
         msg = ('Перезапущено: %d' % (len(services) - len(failed)) +
                ('. С ошибкой: ' + ', '.join(failed) if failed else ''))
         if code != 0 and not failed:

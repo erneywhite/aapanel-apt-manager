@@ -749,9 +749,29 @@ def job_results(job_id):
         'autoremove': [p['name'] for p in auto['remove']],
         'services': nr['services'],
         'deferred': deferred,
+        'restarted': restarted_services(job_id),
         'kernel_reboot': nr['kernel_reboot'],
         'reboot': reboot_required(),
     }
+
+
+def restarted_services(job_id):
+    """{служба: время перезапуска} по этой задаче: чтобы после повторного открытия лога
+    плагин не предлагал перезапустить их ещё раз."""
+    try:
+        data = json.loads(_read(os.path.join(_job_dir(job_id), 'restarted.json'), '{}') or '{}')
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def mark_restarted(job_id, services):
+    data = restarted_services(job_id)
+    now = int(time.time())
+    for s in services:
+        data[s] = now
+    _write_json(os.path.join(_job_dir(job_id), 'restarted.json'), data)
+    return data
 
 
 def list_jobs(limit=30):

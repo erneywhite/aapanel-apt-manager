@@ -208,7 +208,7 @@
     layout();
   });
 
-  var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null };
+  var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null, svc: null };
   var INSTALLED_LIMIT = 300;
 
   // ---------------------------------------------------------------- утилиты
@@ -505,7 +505,11 @@
     if (results.autoremove.length) html.push(autoremoveNote(results.autoremove));
     // Без списка отложенных служб (старый бэкенд) «Перезапустить все» не показываем,
     // иначе в пачку попали бы dbus и docker
-    if (results.services.length) html.push(servicesBlock(job.id, results.services, results.deferred || null));
+    if (results.services.length) {
+      state.svc = { jobId: job.id, services: results.services, deferred: results.deferred || null,
+        restarted: results.restarted || {}, failed: {} };
+      html.push(servicesBlock());
+    }
     if (results.kernel_reboot || results.reboot) {
       html.push('<div class="aptm-note warn"><strong>Нужна перезагрузка</strong>' +
         (results.reboot && results.reboot.packages.length ? ' из-за: <span class="pk">' + esc(results.reboot.packages.join(', ')) + '</span>' : '') +
@@ -514,28 +518,42 @@
     $('#aptm-job-results').html(html.join(''));
   }
 
-  function svcRow(jobId, s, deferred) {
-    return '<tr data-svc-row="' + esc(s) + '"><td><span class="pk">' + esc(s) + '</span>' +
-      (deferred ? '<span class="aptm-tag hold" title="needrestart не перезапускает эту службу сам: это может оборвать сеанс, контейнеры или сеть">лучше перезагрузить сервер</span>' : '') +
-      '</td><td class="aptm-svc-state aptm-muted"></td>' +
-      '<td class="act"><button class="aptm-btn sm" data-act="restart" data-svc="' + esc(s) + '" data-id="' + esc(jobId) + '"' +
-      (deferred ? ' data-deferred="1"' : '') + '>перезапустить</button></td></tr>';
+  // Состояние блока служб: что назвал needrestart, что отложено, что уже перезапущено
+  // (время приходит с сервера, поэтому переживает повторное открытие лога) и что упало
+  function hhmm(ts) {
+    var d = new Date(ts * 1000);
+    return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
   }
 
-  function servicesBlock(jobId, services, deferred) {
-    var known = deferred !== null;
-    deferred = deferred || [];
-    var safe = known ? services.filter(function (s) { return deferred.indexOf(s) === -1; }) : [];
+  function svcRow(s, deferred) {
+    var sv = state.svc, at = sv.restarted[s], fail = sv.failed[s];
+    var st = at ? '<span class="aptm-tag ok">перезапущена в ' + hhmm(at) + '</span>'
+      : fail ? '<span class="aptm-tag sec">' + esc(fail) + '</span>' : '';
+    return '<tr data-svc-row="' + esc(s) + '"><td><span class="pk">' + esc(s) + '</span>' +
+      (deferred ? '<span class="aptm-tag hold" title="needrestart не перезапускает эту службу сам: это может оборвать сеанс, контейнеры или сеть">лучше перезагрузить сервер</span>' : '') +
+      '</td><td class="aptm-svc-state aptm-muted">' + st + '</td>' +
+      '<td class="act"><button class="aptm-btn sm" data-act="restart" data-svc="' + esc(s) + '"' +
+      (deferred ? ' data-deferred="1"' : '') + (at ? ' disabled' : '') + '>перезапустить</button></td></tr>';
+  }
+
+  function servicesBlock() {
+    var sv = state.svc, known = sv.deferred !== null, deferred = sv.deferred || [];
+    var html = ['<div class="aptm-note warn" id="aptm-svc-block">'];
+    var done = sv.services.filter(function (s) { return sv.restarted[s]; }).length;
+    html.push('<div class="aptm-bar" style="margin:0 0 8px"><span><strong>Службы работают со старыми библиотеками:</strong> ' +
+      sv.services.length + (done ? ', перезапущено ' + done : '') + '</span><span class="grow"></span>');
     if (!known) {
-      // по одной, без пометок: какие службы опасны, бэкенд не сообщил
-      return '<div class="aptm-note warn"><strong>Службы работают со старыми библиотеками:</strong> ' + services.length +
-        '<div class="aptm-scroll" style="margin-top:8px"><table class="aptm-table"><tbody>' +
-        services.map(function (s) { return svcRow(jobId, s, true); }).join('') + '</tbody></table></div></div>';
+      // бэкенд не сообщил, какие службы опасны: только по одной, «все» не предлагаем
+      html.push('</div><div class="aptm-scroll"><table class="aptm-table"><tbody>' +
+        sv.services.map(function (s) { return svcRow(s, true); }).join('') + '</tbody></table></div></div>');
+      return html.join('');
     }
-    var html = ['<div class="aptm-note warn"><div class="aptm-bar" style="margin:0 0 8px">' +
-      '<span><strong>Службы работают со старыми библиотеками:</strong> ' + services.length + '</span><span class="grow"></span>'];
-    if (safe.length) {
-      html.push('<button class="aptm-btn main sm" data-act="restart-all" data-id="' + esc(jobId) + '" data-svcs="' + esc(JSON.stringify(safe)) + '">Перезапустить все (' + safe.length + ')</button>');
+    var safe = sv.services.filter(function (s) { return deferred.indexOf(s) === -1; });
+    var pending = safe.filter(function (s) { return !sv.restarted[s]; });
+    if (pending.length) {
+      html.push('<button class="aptm-btn main sm" data-act="restart-all">Перезапустить все (' + pending.length + ')</button>');
+    } else if (safe.length) {
+      html.push('<button class="aptm-btn sm" disabled>Все перезапущены</button>');
     }
     html.push('</div>');
     if (deferred.length) {
@@ -544,37 +562,28 @@
         'Их надёжнее обновить перезагрузкой сервера.</div>');
     }
     html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' +
-      safe.map(function (s) { return svcRow(jobId, s, false); }).join('') +
-      deferred.map(function (s) { return svcRow(jobId, s, true); }).join('') +
+      safe.map(function (s) { return svcRow(s, false); }).join('') +
+      deferred.map(function (s) { return svcRow(s, true); }).join('') +
       '</tbody></table></div></div>');
     return html.join('');
   }
 
-  function restartServices(jobId, services, $btn) {
+  function renderServices() { $('#aptm-svc-block').replaceWith(servicesBlock()); }
+
+  function restartServices(services) {
+    var sv = state.svc;
     var $rows = $root.find('[data-svc-row]').filter(function () { return services.indexOf($(this).attr('data-svc-row')) !== -1; });
-    $btn.prop('disabled', true);
+    $root.find('#aptm-svc-block button').prop('disabled', true);
     $rows.find('.aptm-svc-state').text('перезапускаю…');
-    $rows.find('[data-act="restart"]').prop('disabled', true);
-    api('restart_services', { id: jobId, services: JSON.stringify(services) }).then(function (res) {
-      var bad = 0;
-      $rows.each(function () {
-        var s = $(this).attr('data-svc-row'), r = res.data[s];
-        if (r === 'ok') {
-          $(this).find('.aptm-svc-state').html('<span class="aptm-tag ok">перезапущена</span>');
-        } else {
-          bad++;
-          $(this).find('.aptm-svc-state').html('<span class="aptm-tag sec">' + esc(r || 'ошибка') + '</span>');
-          $(this).find('[data-act="restart"]').prop('disabled', false);
-        }
+    api('restart_services', { id: sv.jobId, services: JSON.stringify(services) }).then(function (res) {
+      var now = Math.floor(Date.now() / 1000), bad = 0;
+      services.forEach(function (s) {
+        if (res.data[s] === 'ok') { sv.restarted[s] = now; delete sv.failed[s]; }
+        else { sv.failed[s] = res.data[s] || 'ошибка'; bad++; }
       });
+      if (state.svc === sv) renderServices();
       layer.msg(esc(res.msg), { icon: bad ? 2 : 1, time: bad ? 6000 : 2500 });
-      if (!bad && $btn.data('act') === 'restart-all') $btn.text('Готово');
-      else $btn.prop('disabled', false);
-    }, function () {
-      $rows.find('.aptm-svc-state').text('');
-      $rows.find('[data-act="restart"]').prop('disabled', false);
-      $btn.prop('disabled', false);
-    });
+    }, function () { if (state.svc === sv) renderServices(); });
   }
 
   function loadHistory() {
@@ -894,14 +903,15 @@
             ': это может оборвать сеанс, остановить контейнеры или сеть. Всё равно перезапустить?',
             { title: 'Перезапуск службы', btn: ['Перезапустить', 'Отмена'], closeBtn: 2 }, function (idx) {
               layer.close(idx);
-              restartServices(String($b.data('id')), [String($b.data('svc'))], $b);
+              restartServices([String($b.data('svc'))]);
             });
         } else {
-          restartServices(String($b.data('id')), [String($b.data('svc'))], $b);
+          restartServices([String($b.data('svc'))]);
         }
         break;
       case 'restart-all':
-        restartServices(String($b.data('id')), JSON.parse($b.attr('data-svcs')), $b);
+        var sv = state.svc, def = sv.deferred || [];
+        restartServices(sv.services.filter(function (s) { return def.indexOf(s) === -1 && !sv.restarted[s]; }));
         break;
     }
   });

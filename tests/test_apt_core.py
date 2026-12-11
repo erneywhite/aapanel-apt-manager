@@ -270,6 +270,21 @@ class Commands(unittest.TestCase):
         with self.assertRaises(core.AptError):
             core.build_command('dist-upgrade')
 
+    def test_restarted_services_persist(self):
+        import tempfile, shutil
+        saved = core.JOBS_DIR
+        core.JOBS_DIR = tempfile.mkdtemp()
+        try:
+            job = '20261211-170000-abcd'
+            os.makedirs(os.path.join(core.JOBS_DIR, job))
+            self.assertEqual(core.restarted_services(job), {})
+            core.mark_restarted(job, ['cron.service', 'ssh.service'])
+            core.mark_restarted(job, ['atd.service'])
+            self.assertEqual(sorted(core.restarted_services(job)), ['atd.service', 'cron.service', 'ssh.service'])
+        finally:
+            shutil.rmtree(core.JOBS_DIR)
+            core.JOBS_DIR = saved
+
     def test_job_id_validated(self):
         for bad in ['../etc', '20261211-150000-zzzz', '', None]:
             with self.assertRaises(core.AptError):
