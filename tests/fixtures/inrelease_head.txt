@@ -1,0 +1,35 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: Ubuntu
+Label: Ubuntu
+Suite: noble
+Version: 24.04
+Codename: noble
+Date: Thu, 25 Apr 2024 15:10:33 UTC
+Architectures: amd64 arm64 armhf i386 ppc64el riscv64 s390x
+Components: main restricted universe multiverse
+Description: Ubuntu Noble 24.04
+MD5Sum:
+ 1ae40621b32609d6251d09b2a47ef936        829119597 Contents-amd64
+ 2fc7d01e0a1c7b351738abcd571rse/source/Release
+ 4e6976cc494add40533c15f6cb5246b1a41414e0f8c2a59d64bcb105b9455bb3         79639214 universe/source/Sources
+ 49f71775692919e4bffba26a8ecc7e5ce64509b9608efab8b75bf018398421a4         24280834 universe/source/Sources.gz
+ 796c4253df46fe9d0b468c5b18259f8d5172bf6c8b3b17451ba98ffc1781f682         19839948 universe/source/Sources.xz
+Acquire-By-Hash: yes
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEE9uyzdiR07anSG3Aihxkg0ZkbyTwFAmYqcpkACgkQhxkg0Zkb
+yTy1ow//fX85IioBgUFZ720K233aS/WKYURW/orgOTDImg7bpz15WkfLltwJyxCj
+IMi5uvnu01q5uo71NfNO+ufqRAQ8xWnB3gc4wo90eF2mkoN9OV9UIWIXXexXnGhS
+5dmU1uz5FlXnMKdTwQmhRBEqLjeSMjRK1enSnq/IpKs0+QRm+wBrmBxJek+sR4TK
+l4sISwxePpyO98FZCKjgc9PmF2uo6dzN+AfEX6kwLyShQZLdg6aqvOfgBUB9d/x8
+Or2XLcZs9RyrQxqyaeAT3edIx2A5uxClrVaKj977xru7PufcxZM4p4drXQyxdPqM
+Ef6ceDLXNEoPOUMi/Rg96PUW/Zr+9T+fLRpZk39qN1f60Z176yNBdrKLItcfL7cw
+t/DUzIRZBS6Ng37uAo5oTPo8nWbsggqDKQQcBAcImoIgrV5KYmmyuyR5ns3zouHy
+JAgcVqApo4r4C+ZIcFhSmRXjwq0f7FK0k2MytqLTNFHBYJi2bpGMEdtl37JJwOzh
+oLeC5P66p4xwg314WvfOGd+k9ctM2hxuGdAiU4VjKxAJJBfln+BCem98ilQth0BB
+boxTNtkQN6T1s/RUWKMQ6L2Dyw1cdNlvy5Jp0zvwZ7Vu7KM26esW2FFPi5YP2IIN
+cjrPfQGtB7pA+Gyby7StViJNXXpaRCStg2FvElhbHcPu8vDRR9I=
+=Wb/6
+-----END PGP SIGNATURE-----

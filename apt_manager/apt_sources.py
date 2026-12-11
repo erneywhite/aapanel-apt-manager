@@ -288,9 +288,21 @@ def _check_text(text):
     return text if text.endswith('\n') or not text else text + '\n'
 
 
-def write_changes(changes, reason):
-    """Проверка → бэкап → атомарная запись. changes: {путь: текст или None (удалить файл)}."""
+TRUSTED_KEY_RE = re.compile(r'^/etc/apt/trusted\.gpg\.d/[A-Za-z0-9_.:+-]{1,128}\.(gpg|asc)$')
+
+
+def write_changes(changes, reason, remove_keys=(), restore_keys=None):
+    """Проверка → бэкап → атомарная запись.
+
+    changes: {путь источника: текст или None (удалить файл)}.
+    remove_keys: файлы ключей из /etc/apt/trusted.gpg.d, которые убрать из общего набора.
+    restore_keys: {путь ключа: содержимое} — вернуть ключи при откате.
+    """
     changes = {resolve(p): (None if t is None else _check_text(t)) for p, t in changes.items()}
+    restore_keys = restore_keys or {}
+    for k in list(remove_keys) + list(restore_keys):
+        if not TRUSTED_KEY_RE.match(k):
+            raise SourcesError('Недопустимый файл ключа: %s' % k)
     errors = validate(changes)
     if errors:
         raise SourcesError('apt не примет такие источники: ' + '; '.join(errors[:3]))
@@ -301,13 +313,32 @@ def write_changes(changes, reason):
     bdir = os.path.join(BACKUP_DIR, backup_id)
     os.makedirs(bdir, mode=0o700)
     # время с долями секунды: две правки в одну секунду иначе путаются местами в истории
-    meta = {'id': backup_id, 'reason': reason, 'time': time.time(), 'files': {}}
+    meta = {'id': backup_id, 'reason': reason, 'time': time.time(), 'files': {}, 'keys': {}}
     for path in changes:
         existed = os.path.exists(path)
         meta['files'][path] = existed
         if existed:
             shutil.copy2(path, os.path.join(bdir, os.path.basename(path)))
+    # ключи храним в отдельной папке: имя ключа может совпасть с именем файла источников
+    for path in list(remove_keys) + list(restore_keys):
+        existed = os.path.exists(path)
+        meta['keys'][path] = existed
+        if existed:
+            os.makedirs(os.path.join(bdir, 'keys'), exist_ok=True)
+            shutil.copy2(path, os.path.join(bdir, 'keys', os.path.basename(path)))
     core._write_json(os.path.join(bdir, 'meta.json'), meta)
+    for path, data in restore_keys.items():
+        if data is None:
+            if os.path.exists(path):
+                os.remove(path)
+            continue
+        with open(path + '.aptm-tmp', 'wb') as fh:
+            fh.write(data)
+        os.chmod(path + '.aptm-tmp', 0o644)
+        os.replace(path + '.aptm-tmp', path)
+    for path in remove_keys:
+        if os.path.exists(path):
+            os.remove(path)
     for path, text in changes.items():
         if text is None:
             if os.path.exists(path):
@@ -359,7 +390,14 @@ def restore_backup(backup_id):
     changes = {}
     for path, existed in meta['files'].items():
         changes[path] = core._read(os.path.join(bdir, os.path.basename(path))) if existed else None
-    return write_changes(changes, 'Откат к состоянию до: ' + meta.get('reason', backup_id))
+    keys = {}
+    for path, existed in (meta.get('keys') or {}).items():
+        if existed:
+            with open(os.path.join(bdir, 'keys', os.path.basename(path)), 'rb') as fh:
+                keys[path] = fh.read()
+        else:
+            keys[path] = None
+    return write_changes(changes, 'Откат к состоянию до: ' + meta.get('reason', backup_id), restore_keys=keys)
 
 
 # ---------------------------------------------------------------- зеркала

@@ -42,6 +42,8 @@ All apt sources in both formats (one-line `.list` and deb822 `.sources`) in one 
 
 You can switch any entry on or off, edit a source file in place or delete it. Before anything is written, apt itself parses the new sources from a temporary copy; if it reports an error, nothing changes on disk. Every change keeps a copy of the previous files, and the change history has a button to go back. Files written by Ubuntu Pro (`ubuntu-esm-*.sources`) are read-only, since `pro` would overwrite any edits.
 
+A repository flagged as having no key can be bound to its key with one button. The plugin reads the repository's last downloaded signature (no network needed), finds the matching key in the global keyring, copies it to `/etc/apt/keyrings/` and adds `signed-by` to the entries. No new key is ever added; the repository just stops accepting other signatures. The plugin also lists the keys in `/etc/apt/trusted.gpg.d`: who they belong to, which repositories still rely on them, and lets you remove a key that no repository without `signed-by` needs any more. Keys installed by a package (such as `ubuntu-keyring`) are never touched, and a removed key can be brought back from the change history.
+
 The Ubuntu mirror can be switched to a country mirror or your own address. The plugin first tests the mirrors from the server: response time and how fresh their package lists are, taken from the date in `InRelease`. Only the main mirror changes; security updates keep coming from security.ubuntu.com.
 
 ### Automatic updates
@@ -92,6 +94,7 @@ Uninstalling the plugin removes its files, job logs and the needrestart mode fil
 apt_manager/
   apt_core.py          apt logic: output parsing, safety checks, commands, background jobs
   apt_sources.py       apt sources: parsing both formats, edits, validation, backups, mirrors
+  apt_keys.py          repository keys: who signed a repository, binding keys, global keyring
   apt_manager_main.py  methods called by the plugin window
   index.html           user interface
   info.json, install.sh, icon.png

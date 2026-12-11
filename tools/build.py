@@ -6,7 +6,7 @@ import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 SRC = os.path.join(ROOT, 'apt_manager')
-FILES = ['info.json', 'install.sh', 'apt_manager_main.py', 'apt_core.py', 'apt_sources.py', 'index.html', 'icon.png']
+FILES = ['info.json', 'install.sh', 'apt_manager_main.py', 'apt_core.py', 'apt_sources.py', 'apt_keys.py', 'index.html', 'icon.png']
 TEXT = ('.json', '.sh', '.py', '.html')
 
 

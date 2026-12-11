@@ -16,11 +16,13 @@ import importlib  # noqa: E402
 
 import apt_core as core  # noqa: E402
 import apt_sources as sources  # noqa: E402
+import apt_keys as keys  # noqa: E402
 
 # Процесс панели живёт долго и держит модули в памяти: без reload новые версии
 # после обновления плагина подхватились бы только после перезапуска панели.
 core = importlib.reload(core)
 sources = importlib.reload(sources)
+keys = importlib.reload(keys)
 
 
 def ok(data=None, msg=''):
@@ -311,7 +313,33 @@ class apt_manager_main:
         data['mirror'], data['suite'] = sources.current_archive()
         data['presets'] = sources.MIRROR_PRESETS
         data['backups'] = sources.list_backups(10)
+        data['keys'] = keys.overview() if keys.gpg_available() else None
         return ok(data)
+
+    @guarded
+    def key_plan(self, get):
+        try:
+            pos = int(arg(get, 'pos', -1))
+        except ValueError:
+            return err('Неверная позиция записи')
+        plan = keys.bind_plan(self._editable(get), pos, arg(get, 'uri', ''))
+        plan.pop('signers', None)
+        return ok(plan)
+
+    @guarded
+    def key_bind(self, get):
+        try:
+            pos = int(arg(get, 'pos', -1))
+        except ValueError:
+            return err('Неверная позиция записи')
+        plan = keys.bind_key(self._editable(get), pos, arg(get, 'uri', ''))
+        return ok({'target': plan['target'], 'entries': plan['entries']},
+                  'Ключ привязан: %s. Проверьте обновления, чтобы apt перечитал источники.' % plan['target'])
+
+    @guarded
+    def key_remove(self, get):
+        keys.remove_from_trusted(arg(get, 'key', ''))
+        return ok(msg='Ключ убран из общего набора, копия в истории правок')
 
     @guarded
     def source_toggle(self, get):

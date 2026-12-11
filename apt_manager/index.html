@@ -914,7 +914,8 @@
       html.push('<table class="aptm-table"><tbody>' + f.entries.map(function (e) {
         var tags = ORIGIN_TAGS[e.origin] + (e.role === 'security' ? '<span class="aptm-tag sec">security</span>' : '') +
           (e.types.indexOf('deb-src') !== -1 && e.types.indexOf('deb') === -1 ? '<span class="aptm-tag muted">исходники</span>' : '') +
-          (e.no_key ? '<span class="aptm-tag hold" title="Не указан signed-by: пакеты из этого репозитория примутся с подписью любого ключа из общего доверенного набора, а не только ключа этого проекта">ключ не указан</span>' : '');
+          (e.no_key ? '<span class="aptm-tag hold" title="Не указан signed-by: пакеты из этого репозитория примутся с подписью любого ключа из общего доверенного набора, а не только ключа этого проекта">ключ не указан</span>' +
+            (ro || !d.keys ? '' : ' <button class="aptm-btn sm" data-act="key-bind" data-file="' + esc(f.path) + '" data-pos="' + e.pos + '" data-uri="' + esc(e.uris[0] || '') + '">привязать ключ</button>') : '');
         return '<tr class="' + (e.enabled ? '' : 'aptm-off') + '"><td style="width:44px">' +
           '<label class="aptm-mini-switch" title="' + (e.enabled ? 'Выключить' : 'Включить') + '"><input type="checkbox" class="aptm-repo-toggle"' +
           (e.enabled ? ' checked' : '') + (ro ? ' disabled' : '') + ' data-file="' + esc(f.path) + '" data-pos="' + e.pos + '" data-uri="' + esc(e.uris[0] || '') + '">' +
@@ -929,18 +930,47 @@
     }
     html.push('</div>');
 
+    if (d.keys) html.push(keysBlock(d.keys));
+
     // история
     html.push('<div class="aptm-section"><h4>История правок</h4>');
     if (!d.backups.length) html.push('<div class="aptm-muted">Правок через плагин ещё не было. Перед каждой правкой плагин сохраняет копию файлов, и её можно вернуть.</div>');
     else {
       html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' + d.backups.map(function (b) {
         return '<tr><td class="aptm-muted" style="white-space:nowrap;width:110px">' + fmtTime(b.time) + '</td><td>' + esc(b.reason) +
-          '<div class="aptm-muted">' + esc(Object.keys(b.files).join(', ')) + '</div></td>' +
+          '<div class="aptm-muted">' + esc(Object.keys(b.files).concat(Object.keys(b.keys || {})).join(', ')) + '</div></td>' +
           '<td class="act"><button class="aptm-btn sm" data-act="sources-restore" data-id="' + esc(b.id) + '" data-reason="' + esc(b.reason) + '">вернуть как было до этого</button></td></tr>';
       }).join('') + '</tbody></table></div>');
     }
     html.push('</div>');
     $('#aptm-repos').html(html.join(''));
+  }
+
+  function fmtFpr(fpr) { return (fpr || '').replace(/(.{4})/g, '$1 ').trim(); }
+
+  function keysBlock(k) {
+    var html = ['<div class="aptm-section"><h4>Ключи в общем наборе</h4>' +
+      '<div class="aptm-muted" style="margin-bottom:8px">Ключом из /etc/apt/trusted.gpg.d apt проверяет любой репозиторий без signed-by. ' +
+      'Привязанный к репозиторию ключ действует только для него.</div>'];
+    if (!k.files.length) {
+      html.push('<div class="aptm-muted">Общий набор пуст: все репозитории привязаны к своим ключам.</div></div>');
+      return html.join('');
+    }
+    html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' + k.files.map(function (f) {
+      var who = f.keys.map(function (x) { return esc(x.uid || 'без имени') + '<div class="aptm-muted ver">' + fmtFpr(x.fpr) + '</div>'; }).join('');
+      var st = f.package ? '<span class="aptm-tag muted">из пакета ' + esc(f.package) + '</span>'
+        : f.used_by.length ? '<span class="aptm-tag hold" title="Этим ключом подписаны репозитории без signed-by">нужен: ' + esc(f.used_by.join(', ')) + '</span>'
+        : '<span class="aptm-tag ok">ни один репозиторий без signed-by им не подписан</span>';
+      return '<tr><td><span class="pk">' + esc(f.path) + '</span><div>' + who + '</div></td><td>' + st + '</td>' +
+        '<td class="act">' + (f.removable ? '<button class="aptm-btn sm danger" data-act="key-remove" data-key="' + esc(f.path) + '" data-uid="' + esc(f.keys[0] ? f.keys[0].uid : '') + '">убрать из набора</button>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>');
+    var missing = k.unpinned.filter(function (u) { return !u.found; });
+    if (missing.length) {
+      html.push('<div class="aptm-muted" style="margin-top:6px">Для ' + esc(missing.map(function (u) { return u.uri; }).join(', ')) +
+        ' подписи на диске нет, поэтому неизвестно, каким ключом они подписаны. Проверьте обновления, чтобы apt их скачал.</div>');
+    }
+    html.push('</div>');
+    return html.join('');
   }
 
   function mirrorTable(r) {
@@ -1065,6 +1095,32 @@
           });
         break;
       case 'file-edit': editFile(String($b.data('file'))); break;
+      case 'key-bind':
+        var kdata = { file: String($b.attr('data-file')), pos: String($b.attr('data-pos')), uri: String($b.attr('data-uri')) };
+        api('key_plan', kdata).then(function (res) {
+          var p = res.data;
+          layer.confirm('<div class="aptm aptm-confirm" style="min-height:0;padding:0">' +
+            '<p>Репозиторий <span class="pk">' + esc(p.uri) + '</span> подписан ключом:</p>' +
+            '<p><strong>' + esc(p.uid || 'без имени') + '</strong><br><span class="ver">' + fmtFpr(p.fpr) + '</span></p>' +
+            '<p>Ключ сейчас лежит в общем наборе: <span class="pk">' + esc(p.key_file) + '</span>. Плагин положит его копию в ' +
+            '<span class="pk">' + esc(p.target) + '</span> и допишет к записям этого репозитория <span class="pk">signed-by</span>. ' +
+            'Новых ключей не добавляется, репозиторий просто перестанет принимать чужие подписи.</p>' +
+            '<p class="aptm-muted">После этого ключ можно будет убрать из общего набора, если он больше никому не нужен.</p></div>',
+            { title: 'Привязать ключ', area: '560px', btn: ['Привязать', 'Отмена'], closeBtn: 2 }, function (idx) {
+              layer.close(idx);
+              api('key_bind', kdata).then(afterSourcesChange);
+            });
+        });
+        break;
+      case 'key-remove':
+        var kpath = String($b.attr('data-key'));
+        layer.confirm('Убрать ' + esc(kpath) + ' (' + esc(String($b.attr('data-uid') || '')) + ') из общего набора? ' +
+          'Ни один репозиторий без signed-by им не подписан, так что apt ничего не потеряет. Копия останется в истории правок.',
+          { title: 'Убрать ключ', btn: ['Убрать', 'Отмена'], closeBtn: 2 }, function (idx) {
+            layer.close(idx);
+            api('key_remove', { key: kpath }).then(afterSourcesChange);
+          });
+        break;
       case 'file-delete':
         var file = String($b.data('file'));
         layer.confirm('Удалить ' + esc(file) + '? apt перестанет брать пакеты из этих репозиториев. Копия файла останется в истории правок.',

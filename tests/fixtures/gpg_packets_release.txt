@@ -1,0 +1,9 @@
+gpg: keybox '/tmp/tmp.vUby5nQnxK/pubring.kbx' created
+# off=0 ctb=89 tag=2 hlen=3 plen=563
+:signature packet: algo 1, keyid 011AA62DEDA1F085
+	version 4, created 1796907657, md5len 0, sigclass 0x00
+	digest algo 10, begin of digest cf 8b
+	hashed subpkt 33 len 21 (issuer fpr v4 3E892522DB44E1B063D366C5011AA62DEDA1F085)
+	hashed subpkt 2 len 4 (sig created 2026-12-10)
+	subpkt 16 len 8 (issuer key ID 011AA62DEDA1F085)
+	data: [4095 bits]
