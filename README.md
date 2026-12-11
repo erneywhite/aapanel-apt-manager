@@ -1,91 +1,113 @@
-# APT Manager для aaPanel
+# APT Manager for aaPanel
 
-[English](README.en.md)
+[![tests](https://github.com/erneywhite/aapanel-apt-manager/actions/workflows/tests.yml/badge.svg)](https://github.com/erneywhite/aapanel-apt-manager/actions/workflows/tests.yml)
 
-Плагин для [aaPanel](https://www.aapanel.com), который управляет пакетами apt прямо из панели: показывает и ставит обновления системы, ищет, устанавливает и удаляет пакеты, следит за автообновлениями и Livepatch. Чтобы обновить сервер, больше не нужно заходить по ssh.
+[Русская версия](README.ru.md)
 
-Перед каждым действием плагин спрашивает apt, что именно тот собирается сделать, и показывает это в окне подтверждения. Пакеты, которые будут удалены, выделены красным ещё до запуска.
+A plugin for [aaPanel](https://www.aapanel.com) that manages apt packages from the panel. It checks for and installs system updates, searches, installs and removes packages, and shows the state of unattended-upgrades and Livepatch, so routine server maintenance no longer needs an ssh session.
 
-## Что умеет
+Before every action the plugin asks apt what exactly it is going to do and shows that in a confirmation dialog. Packages that would be removed are highlighted in red before anything runs.
 
-### Обновления
+The plugin interface is in Russian for now.
 
-Кнопка «Проверить обновления» запускает `apt-get update`, затем плагин показывает список пакетов с текущей и новой версией. Обновления безопасности помечены. Можно обновить всё или только отмеченные пакеты. Отдельно видно пакеты, которые apt придержал (для них нужны новые зависимости, их можно обновить по одному), и обновления, которые Ubuntu раскатывает поэтапно и которые до сервера ещё не дошли. Если после обновления какие-то зависимости стали не нужны, плагин предлагает autoremove со списком того, что уйдёт.
+## Features
 
-### Пакеты
+### Updates
 
-Поиск по репозиториям с карточкой пакета: описание, зависимости, размер. Пакет можно установить (рекомендуемые пакеты по умолчанию не ставятся, это отдельная галка), обновить, удалить или удалить вместе с конфигами. Вторая кнопка есть только у пакетов, у которых конфиги действительно есть, и окно подтверждения перечисляет эти файлы. Пакет можно заморозить через `apt-mark hold`: тогда его не обновят ни apt, ни unattended-upgrades.
+"Check for updates" runs `apt-get update`, then the plugin lists upgradable packages with their current and new versions. Security updates are marked. You can upgrade everything or only the packages you ticked.
 
-### Установленные пакеты
+Two kinds of packages are shown separately. Packages kept back by apt need new dependencies or removals, so a plain upgrade skips them; they can be upgraded one at a time, and the dialog shows what apt will add. Updates that Ubuntu is still phasing in will reach the server on their own.
 
-Весь список с фильтрами: поставленные вручную или как зависимости, с доступными обновлениями, замороженные, недоустановленные и удалённые пакеты, после которых что-то осталось (статус `rc`). Такие остатки, чаще всего от старых ядер, вычищаются одной кнопкой. Список сортируется по имени или по размеру.
+When an upgrade leaves dependencies that nothing needs any more, the plugin offers `autoremove` with the list of packages that will go.
 
-### Задачи
+### Packages
 
-Каждое действие идёт фоновой задачей с живым логом. Окно можно закрыть: задача не оборвётся, а при следующем открытии плагин покажет, что она ещё выполняется. Логи прошлых задач остаются в истории.
+Search the repositories and open a package card with its description, dependencies and size. A package can be installed, upgraded, removed, or removed together with its config files.
 
-### Автообновления
+Recommended packages are not installed by default; there is a checkbox for that, because on a server they are usually dead weight. The "remove with configs" button only appears for packages that actually have config files, and the confirmation dialog lists those files. A plain remove tells you how many config files will stay behind.
 
-Статус unattended-upgrades и его журнал, состояние ядра и Livepatch (поддерживается ли ядро, есть ли патчи, до какой даты можно жить без перезагрузки), подключённые сервисы Ubuntu Pro. Здесь же тумблер, который решает, перезапускает ли needrestart службы сам после обновлений, в том числе ночных. На прод-сервере его обычно выключают, чтобы перезапуски шли по плану, на домашнем оставляют включённым, чтобы исправления безопасности начинали действовать сразу.
+Any package can be frozen with `apt-mark hold`, so neither apt nor unattended-upgrades will touch it.
 
-## Что плагин не даст сделать
+### Installed packages
 
-Пакеты `nginx`, `apache2`, `mysql-server`, `mariadb-*`, `php*`, `redis-server` и FTP-серверы плагин не поставит, даже если они приходят зависимостью другого пакета. aaPanel собирает и запускает свои версии этих программ, а пакетные займут те же порты и пути. Например, `python3-certbot-nginx` тянет за собой системный nginx, поэтому его установка будет заблокирована с объяснением. Ставить такие программы нужно через магазин приложений панели. Обновлять уже установленные пакеты из этого списка можно.
+The full list of installed packages, filterable by: installed manually or pulled in as a dependency, has an update, held, half-installed, and removed but left something behind (the `rc` state). Leftovers are mostly old kernels and can be purged with one button. The list can be sorted by name or by size on disk.
 
-Удалить `openssh-server`, `sudo`, `apt`, `systemd` и ядро, на котором сервер сейчас работает, тоже нельзя: после этого можно потерять доступ к серверу. Такое делается руками в консоли.
+### Jobs
 
-`dist-upgrade`, переход на новый релиз Ubuntu и правка `sources.list` в плагин не входят намеренно. После этих операций сервер может не загрузиться, и запускать их стоит там, где видно каждый шаг.
+Every action runs as a background job with a live log. You can close the plugin window: the job keeps running, and next time the plugin shows that it is still in progress. Logs of past jobs stay in the history.
 
-Все проверки сервер делает сам, перед запуском он заново симулирует операцию. Обойти блокировку прямым запросом мимо интерфейса не получится.
+### Automatic updates
 
-## Установка
+Shows whether unattended-upgrades is enabled and what it installed recently, the kernel and Livepatch state (whether the running kernel is supported, whether patches are applied, until when the server can go without a reboot) and the enabled Ubuntu Pro services.
 
-Нужны aaPanel 8 и Debian или Ubuntu с systemd. Проверено на aaPanel 8.0.8 и Ubuntu 24.04. На Debian плагин должен работать так же, но там я его не запускал. Блок Livepatch и Ubuntu Pro есть только на Ubuntu.
+There is also a switch that decides whether needrestart restarts services by itself after updates, including the nightly ones from unattended-upgrades. With it on, security fixes in libraries such as libssl take effect right away at the cost of a few seconds of downtime for the affected service. On a production server you will probably turn it off and restart services on your own schedule; the plugin then lists them after each job with a restart button next to each.
 
-1. Скачай `apt_manager-<версия>.zip` из [Releases](https://github.com/erneywhite/aapanel-apt-manager/releases).
-2. В aaPanel открой «Магазин приложений» → «Сторонние плагины» → «Import plugins» и выбери архив.
-3. Плагин появится в списке приложений как APT Manager.
+## What the plugin refuses to do
 
-Новая версия ставится так же, импортом нового архива поверх старого. Перезапускать панель не нужно.
+It will not install `nginx`, `apache2`, `mysql-server`, `mariadb-*`, `php*`, `redis-server` or FTP servers, even when they come in as a dependency of another package. aaPanel builds and runs its own versions of these programs, and the distro packages would fight them for the same ports and paths. For example, `python3-certbot-nginx` pulls in the distro nginx, so installing it is blocked with an explanation. Install such software from the aaPanel app store. Upgrading packages from this list that are already installed is allowed.
 
-## Как устроено
+It will not remove `openssh-server`, `sudo`, `apt`, `systemd` or the kernel the server is running on, since that can lock you out of the server. If you really need it, do it in a terminal.
 
-Действия выполняются через `apt-get` с `DEBIAN_FRONTEND=noninteractive` и `--force-confdef --force-confold`. Если ты правил конфиг пакета, apt его не заменит, а новую версию положит рядом с расширением `.dpkg-dist`.
+`dist-upgrade`, upgrading to a new Ubuntu release and editing `sources.list` are left out on purpose. After those operations a server may fail to boot, and they are better run where you can watch every step.
 
-Каждая задача запускается через `systemd-run` как отдельный юнит `apt-manager-<id>`, поэтому не зависит от процесса панели. Логи задач лежат в `/www/server/panel/data/apt_manager/jobs/<id>/`. Хранятся последние 100.
+All checks happen on the server: before starting a job it simulates the operation again and re-checks it, so a request that bypasses the UI is blocked as well.
 
-Плагин не запускает вторую задачу, пока работает первая, и не начинает работу, пока apt или dpkg заняты кем-то ещё, например ночным unattended-upgrades. В этом случае он показывает, какой процесс держит блокировку.
+## Installation
 
-needrestart во время задач плагина работает в режиме «только список» (`NEEDRESTART_MODE=l`): после задачи плагин показывает службы, которые стоит перезапустить, и кнопку для каждой. Тумблер на вкладке «Автообновления» пишет режим в `/etc/needrestart/conf.d/50-apt-manager.conf` и влияет на все остальные запуски apt.
+Requirements: aaPanel 8, Debian or Ubuntu with systemd. Tested on aaPanel 8.0.8 with Ubuntu 24.04. It should work on Debian too, but I have not tried it there. The Livepatch and Ubuntu Pro section only makes sense on Ubuntu.
 
-При удалении плагин стирает свои файлы, логи задач и файл с режимом needrestart. Сами пакеты, которые ставились через плагин, остаются.
+1. Download `apt_manager-<version>.zip` from [Releases](https://github.com/erneywhite/aapanel-apt-manager/releases).
+2. In aaPanel open App Store → Third-party plugins → Import plugins and choose the archive.
+3. The plugin shows up in the app list as APT Manager.
 
-## Разработка
+To update, import a newer archive the same way. The panel does not need a restart.
+
+## How it works
+
+Actions call `apt-get` with `DEBIAN_FRONTEND=noninteractive` and `--force-confdef --force-confold`. If you have edited a package's config file, apt keeps your version and puts the new one next to it as `.dpkg-dist`.
+
+Each job is started with `systemd-run` as a separate `apt-manager-<id>` unit, so it does not depend on the panel process. Job logs live in `/www/server/panel/data/apt_manager/jobs/<id>/`; the last 100 jobs are kept.
+
+The plugin never runs two jobs at once and will not start while apt or dpkg is locked by someone else, for example by the nightly unattended-upgrades run. In that case it tells you which process holds the lock.
+
+During plugin jobs needrestart runs in list-only mode (`NEEDRESTART_MODE=l`). The switch on the Automatic updates tab writes the mode for every other apt run to `/etc/needrestart/conf.d/50-apt-manager.conf`. If another file read after it sets the mode, the switch is disabled and the plugin points at that file.
+
+Uninstalling the plugin removes its files, job logs and the needrestart mode file. Packages installed through the plugin stay.
+
+## Development
 
 ```
 apt_manager/
-  apt_core.py          работа с apt: разбор вывода, проверки, команды, фоновые задачи
-  apt_manager_main.py  методы, которые вызывает окно плагина
-  index.html           интерфейс
+  apt_core.py          apt logic: output parsing, safety checks, commands, background jobs
+  apt_manager_main.py  methods called by the plugin window
+  index.html           user interface
   info.json, install.sh, icon.png
-tests/                 тесты на выводе apt, снятом с настоящего сервера
-tools/build.py         сборка zip для импорта
+tests/                 tests on apt output captured from a real server
+tools/build.py         builds the zip for import
 ```
 
-`apt_core.py` не зависит от aaPanel, поэтому тесты гоняются без панели. Нужен Linux:
+`apt_core.py` does not depend on aaPanel, so the tests run without the panel. They need Linux:
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-Собрать архив:
+Build the archive:
 
 ```bash
 python3 tools/build.py
 ```
 
-Пара особенностей aaPanel, о которые легко споткнуться. Панель маршрутизирует вызовы плагинов по полям `action`, `name` и `s` из адреса `/plugin?action=a&name=apt_manager&s=<метод>`. Если отправить поле с таким же именем в теле запроса, оно перебьёт маршрут, и панель ответит «Specific parameters are invalid» или «plugin not found». Поэтому действие в плагине называется `op`, а имя пакета `pkg`. Цвета интерфейс берёт из CSS-переменных панели (`--color-primary`, `--color-bg-2` и другие), так что сам подстраивается под светлую и тёмную тему.
+CI runs the tests on Ubuntu 24.04 and uploads the built zip as an artifact.
 
-## Лицензия
+### Notes for aaPanel plugin authors
+
+aaPanel routes plugin calls by the `action`, `name` and `s` fields of `/plugin?action=a&name=<plugin>&s=<method>`. A POST field with one of those names overrides the route, and the panel answers "Specific parameters are invalid" or "plugin not found". That is why this plugin sends the action as `op` and the package name as `pkg`.
+
+The panel keeps its colours in CSS variables (`--color-primary`, `--color-bg-2`, `--color-text-base`, `--color-border` and others) and switches them under `html.dark`. A plugin that uses them follows the light and dark themes and the user's accent colour for free.
+
+Imported plugin files get mode `600`, and the panel re-reads them on every call, so copying updated files into `/www/server/panel/plugin/<name>/` is enough during development.
+
+## License
 
 MIT, © 2026 Erney White
