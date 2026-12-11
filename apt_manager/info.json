@@ -8,7 +8,7 @@
 	"shell": "install.sh",
 	"checks": "/www/server/panel/plugin/apt_manager/apt_manager_main.py",
 	"author": "Erney White",
-	"home": "https://github.com/erneywhite",
+	"home": "https://github.com/erneywhite/aapanel-apt-manager",
 	"date": "2026-12-11",
 	"default": false,
 	"display": 0
