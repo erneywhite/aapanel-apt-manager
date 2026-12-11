@@ -32,15 +32,15 @@ show('search ncdu', p.search(Get(q='ncdu', names_only='1')))
 show('pkg_info htop', p.pkg_info(Get(name='htop')), ['name', 'installed', 'candidate', 'Version', 'Depends'])
 show('held_list', p.held_list(Get()))
 show('auto_status', p.auto_status(Get()), ['installed', 'enabled', 'active', 'periodic'])
-show('sim install certbot-nginx', p.simulate_action(Get(action='install', packages='python3-certbot-nginx')), ['blocks'])
-show('sim remove openssh-server', p.simulate_action(Get(action='remove', packages='["openssh-server"]')), ['remove', 'blocks'])
-show('sim install tree', p.simulate_action(Get(action='install', packages='tree')), ['install', 'blocks', 'errors'])
-show('sim bad name', p.simulate_action(Get(action='install', packages='tree;id')))
-show('run blocked remove', p.run_action(Get(action='remove', packages='openssh-server')))
-show('run dist-upgrade', p.run_action(Get(action='dist-upgrade')))
+show('sim install certbot-nginx', p.simulate_action(Get(op='install', packages='python3-certbot-nginx')), ['blocks'])
+show('sim remove openssh-server', p.simulate_action(Get(op='remove', packages='["openssh-server"]')), ['remove', 'blocks'])
+show('sim install tree', p.simulate_action(Get(op='install', packages='tree')), ['install', 'blocks', 'errors'])
+show('sim bad name', p.simulate_action(Get(op='install', packages='tree;id')))
+show('run blocked remove', p.run_action(Get(op='remove', packages='openssh-server')))
+show('run dist-upgrade', p.run_action(Get(op='dist-upgrade')))
 
 if '--update' in sys.argv:
-    res = p.run_action(Get(action='update'))
+    res = p.run_action(Get(op='update'))
     show('run update', res)
     if res['status']:
         job_id, offset = res['data']['id'], 0

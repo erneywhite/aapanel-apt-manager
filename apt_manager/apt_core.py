@@ -239,6 +239,63 @@ def parse_policy(text):
     return result
 
 
+DPKG_FORMAT = '${binary:Package}\t${Version}\t${Installed-Size}\t${db:Status-Abbrev}\t${binary:Summary}\n'
+
+
+def parse_dpkg_list(text):
+    """Разбирает dpkg-query -W -f DPKG_FORMAT.
+
+    Второй символ статуса: i — установлен, c — остались только конфиги,
+    прочие (U, F, h, W, t) — установка не доделана, это лечит dpkg --configure -a.
+    """
+    items = []
+    for line in text.splitlines():
+        parts = line.split('\t')
+        if len(parts) < 5:
+            continue
+        name, version, size, status, summary = parts[:5]
+        st = (status + '   ')[1]
+        if st == 'n':
+            continue
+        try:
+            size_kb = int(size)
+        except ValueError:
+            size_kb = 0
+        items.append({
+            'name': name,
+            'installed': version if st == 'i' else None,
+            'version': version,
+            'size_kb': size_kb,
+            'config_only': st == 'c',
+            'broken': st not in ('i', 'c'),
+            'desc': summary,
+        })
+    return items
+
+
+def parse_livepatch(text):
+    """Сводка из canonical-livepatch status --format json по ядру, на котором работает сервер."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    kernels = data.get('Status') or []
+    cur = next((k for k in kernels if k.get('Running')), kernels[0] if kernels else {})
+    lp = cur.get('Livepatch') or {}
+    fixed = data.get('Fixed-CVEs') or {}
+    return {
+        'kernel': cur.get('Kernel', ''),
+        'state': lp.get('State', ''),
+        'check_state': lp.get('CheckState', ''),
+        'version': lp.get('Version', ''),
+        'supported': cur.get('Supported', ''),
+        'upgrade_required': cur.get('UpgradeRequiredDate', ''),
+        'last_check': data.get('Last-Check', ''),
+        'tier': data.get('tier', ''),
+        'cves': len(fixed.get('Patched-CVEs') or []),
+    }
+
+
 def parse_search(text, limit=100):
     items = []
     for line in text.splitlines():

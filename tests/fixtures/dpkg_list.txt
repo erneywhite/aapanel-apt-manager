@@ -1,0 +1,28 @@
+adduser	3.137ubuntu1	452	ii 	add and remove users and groups
+amd64-microcode	3.20251202.1ubuntu0.24.04.1	885	ii 	Platform firmware and microcode for AMD CPUs and SoCs
+apparmor	4.0.1really4.0.1-0ubuntu0.24.04.9	3148	ii 	user-space parser utility for AppArmor
+apport	2.28.3-0ubuntu0.1	656	ii 	automatically generate crash reports for debugging
+apport-core-dump-handler	2.28.3-0ubuntu0.1	38	ii 	Kernel core dump handler for Apport
+apport-symptoms	0.25	60	ii 	symptom scripts for apport
+appstream	1.0.2-1build6	332	ii 	Software component metadata management
+apt	2.8.4ubuntu0.1	4108	ii 	commandline package manager
+apt-transport-https	2.8.4ubuntu0.1	36	ii 	transitional package for https support
+apt-utils	2.8.4ubuntu0.1	1009	ii 	package management related utility programs
+aria2	1.37.0+debian-1build3	1980	ii 	High speed download utility
+aspell	0.60.8.1-1build1	336	ii 	GNU Aspell spell-checker
+aspell-en	2020.12.07-0-1	429	ii 	English dictionary for GNU Aspell
+at	3.2.5-2.1ubuntu3	155	ii 	Delayed job execution and batch processing
+autoconf	2.71-3	2024	ii 	automatic configure script builder
+automake	1:1.16.5-1.3ubuntu1	1576	ii 	Tool for generating GNU Standards-compliant Makefiles
+autopoint	0.21-14ubuntu2	445	ii 	tool for setting up gettext infrastructure in a source package
+autotools-dev	20220109.1	134	ii 	Update infrastructure for config.{guess,sub} files
+base-files	13ubuntu10.5	426	ii 	Debian base system miscellaneous files
+base-passwd	3.6.3build1	254	ii 	Debian base system master password and group files
+bash	5.2.21-2ubuntu4	1900	ii 	GNU Bourne Again SHell
+bash-completion	1:2.11-8	1454	ii 	programmable completion for the bash shell
+bc	1.07.1-3ubuntu4	213	ii 	GNU bc arbitrary precision calculator language
+bcache-tools	1.0.8-5build1	106	ii 	bcache userspace tools
+bind9-dnsutils	1:9.18.39-0ubuntu0.24.04.9	513	ii 	Clients provided with BIND 9
+linux-image-6.8.0-101-generic	6.8.0-101.101	14705	rc 	Signed kernel image generic
+linux-image-6.8.0-106-generic	6.8.0-106.106	14709	rc 	Signed kernel image generic
+linux-image-6.8.0-107-generic	6.8.0-107.107	14717	rc 	Signed kernel image generic

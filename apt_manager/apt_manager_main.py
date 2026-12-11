@@ -12,7 +12,13 @@ PLUGIN_DIR = '/www/server/panel/plugin/apt_manager'
 if PLUGIN_DIR not in sys.path:
     sys.path.insert(0, PLUGIN_DIR)
 
+import importlib  # noqa: E402
+
 import apt_core as core  # noqa: E402
+
+# Процесс панели живёт долго и держит модуль в памяти: без reload новая версия
+# apt_core после обновления плагина подхватилась бы только после перезапуска панели.
+core = importlib.reload(core)
 
 
 def ok(data=None, msg=''):
@@ -95,9 +101,10 @@ class apt_manager_main:
             return arg_packages(get)
         return []
 
+    # Действие приходит в поле op: поле action занято роутером панели (/plugin?action=a)
     @guarded
     def simulate_action(self, get):
-        action = arg(get, 'action', '')
+        action = arg(get, 'op', '')
         if action not in core.ACTIONS:
             return err('Неизвестное действие')
         packages = self._packages_for(action, get)
@@ -110,7 +117,7 @@ class apt_manager_main:
 
     @guarded
     def run_action(self, get):
-        action = arg(get, 'action', '')
+        action = arg(get, 'op', '')
         if action not in core.ACTIONS:
             return err('Неизвестное действие')
         packages = self._packages_for(action, get)
@@ -210,6 +217,23 @@ class apt_manager_main:
         item['description'] = info.get('Description') or info.get('Description-en', '')
         return ok(item)
 
+    @guarded
+    def installed_list(self, get):
+        code, out, e = core.run(['dpkg-query', '-W', '-f', core.DPKG_FORMAT], timeout=60)
+        if code != 0:
+            return err('dpkg-query: ' + (e or out).strip()[-300:])
+        items = core.parse_dpkg_list(out)
+        _, manual, _ = core.run(['apt-mark', 'showmanual'], timeout=30)
+        manual = set(manual.split())
+        held = set(self._held())
+        _, upg, _ = core.run(['apt', 'list', '--upgradable'], timeout=60)
+        upgradable = {p['name']: p['new'] for p in core.parse_upgradable(upg)}
+        for it in items:
+            it['manual'] = it['name'] in manual
+            it['held'] = it['name'] in held
+            it['candidate'] = upgradable.get(it['name'], it['installed'])
+        return ok(items)
+
     def _held(self):
         _, out, _ = core.run(['apt-mark', 'showhold'], timeout=30)
         return [l.strip() for l in out.splitlines() if l.strip()]
@@ -267,4 +291,24 @@ class apt_manager_main:
             'active': active.strip(),
             'periodic': periodic,
             'log': tail,
+            'kernel': self._kernel_status(),
         })
+
+    def _kernel_status(self):
+        data = {'running': os.uname().release, 'reboot': core.reboot_required(),
+                'livepatch': None, 'pro': None}
+        code, out, _ = core.run(['canonical-livepatch', 'status', '--format', 'json'], timeout=20)
+        if code == 0:
+            data['livepatch'] = core.parse_livepatch(out)
+        code, out, _ = core.run(['pro', 'status', '--format', 'json'], timeout=30)
+        if code == 0:
+            try:
+                pro = json.loads(out)
+                data['pro'] = {
+                    'attached': bool(pro.get('attached')),
+                    'contract': (pro.get('contract') or {}).get('name', ''),
+                    'services': {s['name']: s['status'] for s in pro.get('services', [])},
+                }
+            except (ValueError, KeyError, TypeError):
+                pass
+        return data

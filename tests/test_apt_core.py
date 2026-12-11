@@ -102,6 +102,36 @@ class Parsers(unittest.TestCase):
                          {'services': [], 'kernel_reboot': False})
 
 
+class InstalledAndKernel(unittest.TestCase):
+
+    def test_dpkg_list(self):
+        items = core.parse_dpkg_list(fx('dpkg_list.txt'))
+        by = {i['name']: i for i in items}
+        self.assertEqual(by['adduser']['installed'], '3.137ubuntu1')
+        self.assertEqual(by['adduser']['size_kb'], 452)
+        self.assertFalse(by['adduser']['config_only'])
+        self.assertEqual(by['adduser']['desc'], 'add and remove users and groups')
+        old = by['linux-image-6.8.0-101-generic']
+        self.assertTrue(old['config_only'])
+        self.assertIsNone(old['installed'])
+        self.assertFalse(old['broken'])
+
+    def test_dpkg_list_broken_and_foreign_arch(self):
+        text = 'libfoo:i386\t1.0\t10\tii \tfoo\nhalf\t2.0\t5\tiF \tbroken one\ngone\t1\t0\tun \tnot installed\n'
+        items = {i['name']: i for i in core.parse_dpkg_list(text)}
+        self.assertIn('libfoo:i386', items)
+        self.assertTrue(items['half']['broken'])
+        self.assertNotIn('gone', items)
+
+    def test_livepatch(self):
+        lp = core.parse_livepatch(fx('livepatch.json'))
+        self.assertEqual(lp['kernel'], '6.8.0-155.155-generic')
+        self.assertEqual(lp['state'], 'nothing-to-apply')
+        self.assertEqual(lp['supported'], 'supported')
+        self.assertEqual(lp['upgrade_required'], '2028-01-02')
+        self.assertIsNone(core.parse_livepatch('not json'))
+
+
 class Guards(unittest.TestCase):
 
     def test_panel_conflict_blocked(self):

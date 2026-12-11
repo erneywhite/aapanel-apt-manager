@@ -4,7 +4,7 @@
 	"name": "apt_manager",
 	"type": "plugin",
 	"ps": "Обновления системы через apt: проверка, upgrade, autoremove, поиск, установка и удаление пакетов",
-	"versions": "1.0",
+	"versions": "1.1",
 	"shell": "install.sh",
 	"checks": "/www/server/panel/plugin/apt_manager/apt_manager_main.py",
 	"author": "Erney White",
