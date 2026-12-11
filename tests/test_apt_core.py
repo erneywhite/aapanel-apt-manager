@@ -144,6 +144,42 @@ class InstalledAndKernel(unittest.TestCase):
         text = 'foo\n /etc/foo.conf abc123 obsolete\n remove-on-upgrade /etc/foo.old def456\nbar\n\n'
         self.assertEqual(core.parse_conffiles(text), {'foo': ['/etc/foo.conf', '/etc/foo.old']})
 
+    def _nr_dir(self, files):
+        import tempfile
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, 'conf.d'))
+        for rel, body in files.items():
+            with open(os.path.join(d, rel), 'w') as f:
+                f.write(body)
+        return d
+
+    def test_needrestart_mode(self):
+        import shutil
+        saved = core.NR_DIR
+        default_conf = "# Restart mode\n#$nrconf{restart} = 'i';\n"
+        try:
+            # ничего не задано: в хуке APT Ubuntu перезапускает сам
+            core.NR_DIR = self._nr_dir({'needrestart.conf': default_conf})
+            m = core.needrestart_mode()
+            self.assertEqual((m['mode'], m['own'], m['overridden']), ('a', None, False))
+            # тумблер выключили
+            core.set_needrestart_mode(False)
+            m = core.needrestart_mode()
+            self.assertEqual((m['mode'], m['own'], m['overridden']), ('l', 'l', False))
+            # включили обратно: явное 'a' перебивает 'l' из файла, который читается раньше
+            with open(os.path.join(core.NR_DIR, 'conf.d', '10-admin.conf'), 'w') as f:
+                f.write("$nrconf{restart} = 'l';\n")
+            core.set_needrestart_mode(True)
+            self.assertEqual(core.needrestart_mode()['mode'], 'a')
+            # файл, который читается позже нашего, тумблер не перебьёт
+            with open(os.path.join(core.NR_DIR, 'conf.d', '90-admin.conf'), 'w') as f:
+                f.write("$nrconf{restart} = 'i';\n")
+            m = core.needrestart_mode()
+            self.assertEqual((m['mode'], m['overridden']), ('i', True))
+            shutil.rmtree(core.NR_DIR)
+        finally:
+            core.NR_DIR = saved
+
     def test_livepatch(self):
         lp = core.parse_livepatch(fx('livepatch.json'))
         self.assertEqual(lp['kernel'], '6.8.0-155.155-generic')

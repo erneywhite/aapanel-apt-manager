@@ -305,6 +305,58 @@ def conffiles_for(names=None):
     return parse_conffiles(out)
 
 
+NR_DIR = '/etc/needrestart'
+NR_OWN_FILE = '50-apt-manager.conf'
+NR_RESTART_RE = re.compile(r"^\s*\$nrconf\{restart\}\s*=\s*['\"]([ail])['\"]\s*;", re.M)
+
+
+def needrestart_mode():
+    """Режим перезапуска служб, который needrestart применит в хуке APT.
+
+    needrestart читает needrestart.conf, потом conf.d/*.conf по алфавиту; последнее значение
+    побеждает. Если никто его не задал, в хуке APT Ubuntu перезапускает сам ('a').
+    """
+    conf_d = os.path.join(NR_DIR, 'conf.d')
+    files = [os.path.join(NR_DIR, 'needrestart.conf')]
+    try:
+        files += [os.path.join(conf_d, f) for f in sorted(os.listdir(conf_d)) if f.endswith('.conf')]
+    except OSError:
+        pass
+    effective, source, own = 'a', None, None
+    for path in files:
+        found = NR_RESTART_RE.findall(_read(path))
+        if found:
+            effective, source = found[-1], path
+            if os.path.basename(path) == NR_OWN_FILE:
+                own = found[-1]
+    return {
+        'installed': os.path.exists('/usr/sbin/needrestart'),
+        'mode': effective,
+        'source': source,
+        'own': own,
+        # чужой файл задаёт режим позже нашего: тумблер его не перебьёт
+        'overridden': bool(source and os.path.basename(source) != NR_OWN_FILE
+                           and os.path.basename(source) > NR_OWN_FILE),
+    }
+
+
+def set_needrestart_mode(auto):
+    """auto=True — перезапускать службы самому ('a', как в Ubuntu по умолчанию), False — только список.
+
+    Пишем явное значение даже для 'a': если режим задан в файле раньше нашего,
+    простое удаление нашего файла вернуло бы его, а не стандартное поведение.
+    """
+    path = os.path.join(NR_DIR, 'conf.d', NR_OWN_FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    what = ('перезапускать службы самому' if auto
+            else 'только показывать, какие службы надо перезапустить, сами службы не трогать')
+    with open(path + '.tmp', 'w') as f:
+        f.write('# Создан плагином APT Manager (aaPanel), тумблер на вкладке «Автообновления».\n'
+                '# После обновлений: %s.\n'
+                "$nrconf{restart} = '%s';\n" % (what, 'a' if auto else 'l'))
+    os.replace(path + '.tmp', path)
+
+
 def parse_livepatch(text):
     """Сводка из canonical-livepatch status --format json по ядру, на котором работает сервер."""
     try:

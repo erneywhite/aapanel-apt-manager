@@ -19,6 +19,8 @@ Install_apt_manager()
 Uninstall_apt_manager()
 {
 	rm -rf $pluginPath $dataPath
+	# без плагина тумблера нет: возвращаем needrestart к поведению Ubuntu по умолчанию
+	rm -f /etc/needrestart/conf.d/50-apt-manager.conf
 }
 
 if [ "${1}" == 'install' ] || [ "${1}" == 'update' ]; then

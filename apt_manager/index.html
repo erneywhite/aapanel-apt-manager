@@ -78,6 +78,14 @@
 .aptm-seg button{border:0;background:var(--a-bg);color:var(--a-text);padding:5px 14px;font-size:12px;cursor:pointer}
 .aptm-seg button+button{border-left:1px solid var(--a-border)}
 .aptm-seg button.on{background:var(--a-accent);color:#fff}
+.aptm-switch{display:flex;gap:12px;align-items:flex-start;cursor:pointer;user-select:none}
+.aptm-switch input{position:absolute;opacity:0;pointer-events:none}
+.aptm-switch .track{flex:none;width:36px;height:20px;border-radius:10px;background:var(--a-border);position:relative;transition:background .15s;margin-top:1px}
+.aptm-switch .track:after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.aptm-switch input:checked + .track{background:var(--a-accent)}
+.aptm-switch input:checked + .track:after{left:18px}
+.aptm-switch input:disabled + .track{opacity:.5}
+.aptm-switch input:focus-visible + .track{outline:2px solid var(--a-accent);outline-offset:2px}
 .aptm-section{margin-top:18px}
 .aptm-section h4{margin:0 0 8px;font-size:13px}
 .aptm-kv .k{color:var(--a-muted)}
@@ -679,6 +687,7 @@
       html.push('<div class="aptm-kv" style="margin:12px 0">' +
         '<span class="k">Служба</span><span>' + esc(d.enabled) + ', ' + esc(d.active) + '</span>' +
         Object.keys(p).map(function (k) { return '<span class="k">' + esc(k) + '</span><span>' + esc(p[k]) + '</span>'; }).join('') + '</div>');
+      html.push(restartBlock(d.needrestart));
       html.push(kernelBlock(d.kernel));
       html.push('<div class="aptm-section"><h4>Журнал unattended-upgrades</h4>');
       html.push('<pre class="aptm-log" style="height:240px">' + esc(d.log || 'Журнал пуст') + '</pre></div>');
@@ -686,6 +695,30 @@
       var pre = $('#aptm-auto pre')[0];
       if (pre) pre.scrollTop = pre.scrollHeight;
     });
+  }
+
+  function restartBlock(nr) {
+    if (!nr) return '';
+    var html = ['<div class="aptm-section"><h4>Перезапуск служб после обновлений</h4>'];
+    if (!nr.installed) {
+      html.push('<div class="aptm-note">needrestart не установлен, поэтому после обновлений никто не проверяет, какие службы ещё работают со старыми библиотеками. ' +
+        '<button class="aptm-btn sm" data-act="install" data-name="needrestart">установить needrestart</button></div></div>');
+      return html.join('');
+    }
+    var auto = nr.mode === 'a';
+    html.push('<label class="aptm-switch"><input type="checkbox" id="aptm-nr-auto"' + (auto ? ' checked' : '') + (nr.overridden ? ' disabled' : '') + '>' +
+      '<span class="track"></span><span><strong>Перезапускать службы автоматически</strong><br>' +
+      '<span class="aptm-muted">' + (auto
+        ? 'Сейчас: после каждого обновления, в том числе ночного от unattended-upgrades, needrestart сам перезапускает службы со старыми библиотеками (MySQL, PHP-FPM, nginx, ssh…). Исправления безопасности начинают действовать сразу, ценой пары секунд недоступности службы. Подходит для серверов, где короткий перезапуск не страшен.'
+        : nr.mode === 'l'
+          ? 'Сейчас: службы не трогаются, их список виден после задачи в плагине, перезапуск вручную. Подходит для прода, где перезапуск надо планировать. Пока службу не перезапустили, она работает со старой, возможно уязвимой библиотекой.'
+          : 'Сейчас needrestart спрашивает в терминале (режим «i»). При ночных обновлениях спросить некого, поэтому он только пишет список.') +
+      '</span></span></label>');
+    if (nr.overridden) {
+      html.push('<div class="aptm-note warn">Режим задан в <span class="pk">' + esc(nr.source) + '</span>: этот файл читается после файла плагина, поэтому тумблер его не перебьёт. Уберите строку <span class="pk">$nrconf{restart}</span> оттуда, если хотите управлять отсюда.</div>');
+    }
+    html.push('</div>');
+    return html.join('');
   }
 
   function kernelBlock(k) {
@@ -738,6 +771,17 @@
   $root.on('click', '.aptm-seg button', function () { showMode($(this).data('mode')); });
   $root.on('input', '#aptm-inst-q', renderInstalled);
   $root.on('change', '#aptm-inst-kind, #aptm-inst-sort', renderInstalled);
+  $root.on('change', '#aptm-nr-auto', function () {
+    var box = this, on = box.checked;
+    box.disabled = true;
+    api('set_restart_mode', { mode: on ? 'auto' : 'list' }).then(function (res) {
+      layer.msg(esc(res.msg), { icon: 1 });
+      loadAuto();
+    }, function () {
+      box.checked = !on;
+      box.disabled = false;
+    });
+  });
 
   // Кнопки внутри окон layer лежат вне #aptm, поэтому слушаем документ, но только наши data-act
   $(document).off('click.aptm').on('click.aptm', '.aptm [data-act]', function (e) {

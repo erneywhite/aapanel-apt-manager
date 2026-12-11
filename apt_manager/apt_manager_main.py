@@ -299,7 +299,22 @@ class apt_manager_main:
             'periodic': periodic,
             'log': tail,
             'kernel': self._kernel_status(),
+            'needrestart': core.needrestart_mode(),
         })
+
+    @guarded
+    def set_restart_mode(self, get):
+        mode = arg(get, 'mode', '')
+        if mode not in ('auto', 'list'):
+            return err('Режим: auto или list')
+        if not core.needrestart_mode()['installed']:
+            return err('needrestart не установлен')
+        core.set_needrestart_mode(mode == 'auto')
+        state = core.needrestart_mode()
+        if state['overridden']:
+            return err('Сохранено, но режим всё равно задаёт %s: он читается позже файла плагина' % state['source'])
+        return ok(state, 'Службы будут перезапускаться сами' if mode == 'auto'
+                  else 'Службы будут только в списке, перезапуск вручную')
 
     def _kernel_status(self):
         data = {'running': os.uname().release, 'reboot': core.reboot_required(),
