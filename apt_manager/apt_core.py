@@ -66,6 +66,7 @@ ACTIONS = {
     'purge':        'Удаление с конфигами',
     'autoremove':   'Удаление ненужных зависимостей',
     'dpkg_repair':  'Починка dpkg',
+    'clean':        'Очистка кеша скачанных пакетов',
 }
 # Действия, после которых имеет смысл проверить autoremove и needrestart
 CHANGING_ACTIONS = {'upgrade', 'upgrade_pkgs', 'install', 'remove', 'purge', 'autoremove', 'dpkg_repair'}
@@ -489,15 +490,17 @@ def build_command(action, packages=None, recommends=False):
         return ['apt-get', '-y'] + APT_OPTS + ['purge'] + packages
     if action == 'autoremove':
         return ['apt-get', '-y'] + APT_OPTS + ['autoremove']
+    if action == 'clean':
+        return ['apt-get', 'clean']
     if action == 'dpkg_repair':
         return ['dpkg', '--configure', '-a', '--force-confdef', '--force-confold']
     raise AptError('Неизвестное действие: ' + str(action))
 
 
 def build_simulation(action, packages=None, recommends=False):
-    """Та же операция, но в режиме симуляции (-s). Для update и dpkg_repair симуляции нет."""
+    """Та же операция, но в режиме симуляции (-s). Для update, clean и dpkg_repair симуляции нет."""
     cmd = build_command(action, packages, recommends)
-    if cmd[0] != 'apt-get' or action == 'update':
+    if cmd[0] != 'apt-get' or action in ('update', 'clean'):
         return None
     rest = [a for a in cmd[1:] if a != '-y']
     return ['apt-get'] + SIM_OPTS + rest
@@ -792,6 +795,38 @@ def mark_restarted(services):
         data[s] = now
     _write_json(RESTART_LOG, data)
     return data
+
+
+APT_CACHE_DIR = '/var/cache/apt/archives'
+
+
+def apt_cache_size():
+    """Сколько занимают скачанные .deb в кеше apt (то, что убирает apt-get clean)."""
+    total, count = 0, 0
+    for d in (APT_CACHE_DIR, os.path.join(APT_CACHE_DIR, 'partial')):
+        try:
+            for n in os.listdir(d):
+                if n.endswith('.deb'):
+                    total += os.path.getsize(os.path.join(d, n))
+                    count += 1
+        except OSError:
+            continue
+    return {'bytes': total, 'files': count}
+
+
+def installed_sizes(names):
+    """{пакет: размер в КБ} по dpkg, чтобы показать, сколько освободит autoremove."""
+    if not names:
+        return {}
+    _, out, _ = run(['dpkg-query', '-W', '-f', '${binary:Package}\t${Installed-Size}\n'] + list(names), timeout=30)
+    sizes = {}
+    for line in out.splitlines():
+        name, _, size = line.partition('\t')
+        try:
+            sizes[name.split(':')[0]] = int(size)
+        except ValueError:
+            pass
+    return sizes
 
 
 def list_jobs(limit=30):

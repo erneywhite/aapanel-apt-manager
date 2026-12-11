@@ -32,6 +32,10 @@ Any package can be frozen with `apt-mark hold`, so neither apt nor unattended-up
 
 The full list of installed packages, filterable by: installed manually or pulled in as a dependency, has an update, held, half-installed, and removed but left something behind (the `rc` state). Leftovers are mostly old kernels and can be purged with one button. The list can be sorted by name or by size on disk.
 
+### Cleanup
+
+Everything that can be cleaned up, on one tab with a counter: dependencies nothing needs any more (`autoremove`, with the space it frees), leftovers of removed packages (the `rc` state, usually old kernels) and the cache of downloaded `.deb` files in `/var/cache/apt/archives` (`apt-get clean`). Each goes through the same confirmation dialog.
+
 ### Jobs
 
 Every action runs as a background job with a live log. You can close the plugin window: the job keeps running, and next time the plugin shows that it is still in progress. Logs of past jobs stay in the history.

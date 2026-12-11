@@ -266,6 +266,10 @@ class Commands(unittest.TestCase):
         self.assertIsNone(core.build_simulation('update'))
         self.assertIsNone(core.build_simulation('dpkg_repair'))
 
+    def test_clean_has_no_simulation(self):
+        self.assertEqual(core.build_command('clean'), ['apt-get', 'clean'])
+        self.assertIsNone(core.build_simulation('clean'))
+
     def test_unknown_action(self):
         with self.assertRaises(core.AptError):
             core.build_command('dist-upgrade')

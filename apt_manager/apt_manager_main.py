@@ -194,6 +194,25 @@ class apt_manager_main:
             msg += '. systemctl: ' + (e or out).strip()[-200:]
         return ok(results, msg)
 
+    # ------------------------------------------------------------ очистка
+
+    @guarded
+    def cleanup_status(self, get):
+        """Что можно вычистить: ненужные зависимости, остатки удалённых пакетов, кеш скачанных .deb."""
+        sim = core.simulate('autoremove') or {'remove': []}
+        auto = [p['name'] for p in sim['remove']]
+        sizes = core.installed_sizes(auto)
+        _, out, _ = core.run(['dpkg-query', '-W', '-f', core.DPKG_FORMAT], timeout=60)
+        leftovers = [{'name': p['name'], 'desc': p['desc']} for p in core.parse_dpkg_list(out) if p['config_only']]
+        conf = core.conffiles_for([p['name'] for p in leftovers]) if leftovers else {}
+        for p in leftovers:
+            p['conffiles'] = len(conf.get(p['name'], []))
+        return ok({
+            'autoremove': [{'name': n, 'size_kb': sizes.get(n.split(':')[0], 0)} for n in auto],
+            'leftovers': leftovers,
+            'cache': core.apt_cache_size(),
+        })
+
     # ------------------------------------------------------------ пакеты
 
     @guarded

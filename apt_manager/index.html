@@ -120,6 +120,7 @@
   <div class="aptm-tabs">
     <button class="aptm-tab on" data-tab="updates">Обновления<span class="cnt" id="aptm-upd-cnt" style="display:none"></span></button>
     <button class="aptm-tab" data-tab="packages">Пакеты</button>
+    <button class="aptm-tab" data-tab="cleanup">Очистка<span class="cnt" id="aptm-clean-cnt" style="display:none"></span></button>
     <button class="aptm-tab" data-tab="jobs">Задачи</button>
     <button class="aptm-tab" data-tab="repos">Репозитории</button>
     <button class="aptm-tab" data-tab="auto">Автообновления</button>
@@ -178,6 +179,10 @@
     </div>
   </div>
 
+  <div class="aptm-pane" data-pane="cleanup">
+    <div id="aptm-cleanup"><div class="aptm-empty">Загрузка…</div></div>
+  </div>
+
   <div class="aptm-pane" data-pane="jobs">
     <div class="aptm-bar">
       <strong id="aptm-job-title">Задач пока не было</strong>
@@ -229,7 +234,7 @@
     layout();
   });
 
-  var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null, svc: null, repos: null };
+  var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null, svc: null, repos: null, cleanup: null };
   var INSTALLED_LIMIT = 300;
 
   // ---------------------------------------------------------------- утилиты
@@ -295,6 +300,7 @@
     $root.find('.aptm-pane').removeClass('on').filter('[data-pane="' + name + '"]').addClass('on');
     if (name === 'auto') loadAuto();
     if (name === 'repos') loadRepos();
+    if (name === 'cleanup') loadCleanup();
     if (name === 'jobs') loadHistory();
     if (name === 'packages') loadHeld();
   }
@@ -519,6 +525,7 @@
     loadStatus();
     loadHistory();
     loadUpdates();
+    loadCleanup();
     // список установленных устарел: перечитаем сразу, если он открыт, иначе при следующем открытии
     state.installed = null;
     if ($root.find('[data-mode-pane="installed"]').is(':visible')) loadInstalled();
@@ -870,6 +877,59 @@
     return html.join('');
   }
 
+  // ---------------------------------------------------------------- очистка
+
+  var CACHE_BADGE_BYTES = 100 * 1024 * 1024;
+
+  function fmtBytes(b) {
+    if (b < 1024 * 1024) return Math.round(b / 1024) + ' КБ';
+    if (b < 1024 * 1024 * 1024) return (Math.round(b / 1024 / 102.4) / 10) + ' МБ';
+    return (Math.round(b / 1024 / 1024 / 102.4) / 10) + ' ГБ';
+  }
+
+  function loadCleanup() {
+    return api('cleanup_status').then(function (res) {
+      state.cleanup = res.data;
+      var d = res.data;
+      var n = d.autoremove.length + d.leftovers.length + (d.cache.bytes >= CACHE_BADGE_BYTES ? 1 : 0);
+      $('#aptm-clean-cnt').text(n).toggle(n > 0);
+      renderCleanup();
+    });
+  }
+
+  function cleanCard(title, text, body, button) {
+    return '<div class="aptm-file"><div class="aptm-file-head"><strong>' + title + '</strong><span class="grow"></span>' + (button || '') + '</div>' +
+      '<div style="padding:8px 10px"><div class="aptm-muted">' + text + '</div>' + (body || '') + '</div></div>';
+  }
+
+  function renderCleanup() {
+    var d = state.cleanup, html = [];
+    if (!d) return;
+    var autoKb = d.autoremove.reduce(function (s, p) { return s + p.size_kb; }, 0);
+    html.push(cleanCard('Ненужные зависимости' + (d.autoremove.length ? ': ' + d.autoremove.length : ''),
+      d.autoremove.length
+        ? 'Их ставили как зависимости других пакетов, а теперь они никому не нужны. Освободится около ' + fmtSize(autoKb) + '. Перед удалением будет видно, что именно уйдёт.'
+        : 'Всё чисто: ненужных зависимостей нет.',
+      d.autoremove.length ? '<div class="pk" style="margin-top:6px">' + esc(d.autoremove.map(function (p) { return p.name; }).join(', ')) + '</div>' : '',
+      d.autoremove.length ? '<button class="aptm-btn sm main" data-act="autoremove">Удалить (autoremove)</button>' : ''));
+    html.push(cleanCard('Остатки удалённых пакетов' + (d.leftovers.length ? ': ' + d.leftovers.length : ''),
+      d.leftovers.length
+        ? 'Пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge. Чаще всего это старые ядра.'
+        : 'Всё чисто: остатков нет.',
+      d.leftovers.length ? '<table class="aptm-table" style="margin-top:6px"><tbody>' + d.leftovers.map(function (p) {
+        return '<tr><td><span class="pk">' + esc(p.name) + '</span><div class="aptm-muted">' + esc(p.desc) + '</div></td>' +
+          '<td class="aptm-muted" style="white-space:nowrap">' + (p.conffiles ? 'конфигов: ' + p.conffiles : 'только служебные файлы') + '</td>' +
+          '<td class="act"><button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '">вычистить</button></td></tr>';
+      }).join('') + '</tbody></table>' : '',
+      d.leftovers.length ? '<button class="aptm-btn sm main" data-act="purge-leftovers">Вычистить все (' + Math.min(d.leftovers.length, 200) + ')</button>' : ''));
+    html.push(cleanCard('Кеш скачанных пакетов' + (d.cache.files ? ': ' + fmtBytes(d.cache.bytes) : ''),
+      d.cache.files
+        ? 'apt хранит каждый скачанный .deb в /var/cache/apt/archives (' + d.cache.files + ' ' + plural(d.cache.files, 'файл', 'файла', 'файлов') + '). Для работы они не нужны: если пакет понадобится снова, apt скачает его заново.'
+        : 'Кеш пуст.',
+      '', d.cache.files ? '<button class="aptm-btn sm main" data-act="apt-clean">Очистить (apt-get clean)</button>' : ''));
+    $('#aptm-cleanup').html(html.join(''));
+  }
+
   // ---------------------------------------------------------------- репозитории
 
   var ORIGIN_TAGS = {
@@ -1080,6 +1140,12 @@
       case 'info': pkgInfo(name); break;
       case 'search': search(); break;
       case 'installed-reload': loadInstalled(); break;
+      case 'purge-leftovers':
+        confirmAction('purge', state.cleanup.leftovers.map(function (p) { return p.name; }).slice(0, 200));
+        break;
+      case 'apt-clean':
+        confirmAction('clean', [], { text: 'Удалить скачанные пакеты из /var/cache/apt/archives (' + fmtBytes(state.cleanup.cache.bytes) + ')? Установленные пакеты это не затронет.' });
+        break;
       case 'mirror-test': testMirrors(); break;
       case 'mirror-custom':
         var custom = $.trim($('#aptm-mirror-custom').val());
@@ -1163,5 +1229,6 @@
 
   loadStatus();
   loadUpdates();
+  loadCleanup();
 })();
 </script>
