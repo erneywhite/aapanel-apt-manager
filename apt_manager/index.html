@@ -120,10 +120,10 @@
   <div class="aptm-tabs">
     <button class="aptm-tab on" data-tab="updates">Обновления<span class="cnt" id="aptm-upd-cnt" style="display:none"></span></button>
     <button class="aptm-tab" data-tab="packages">Пакеты</button>
-    <button class="aptm-tab" data-tab="cleanup">Очистка<span class="cnt" id="aptm-clean-cnt" style="display:none"></span></button>
     <button class="aptm-tab" data-tab="jobs">Задачи</button>
     <button class="aptm-tab" data-tab="repos">Репозитории</button>
     <button class="aptm-tab" data-tab="auto">Автообновления</button>
+    <button class="aptm-tab" data-tab="cleanup">Очистка<span class="cnt" id="aptm-clean-cnt" style="display:none"></span></button>
   </div>
 
   <div class="aptm-panes">
@@ -891,7 +891,7 @@
     return api('cleanup_status').then(function (res) {
       state.cleanup = res.data;
       var d = res.data;
-      var n = d.autoremove.length + d.leftovers.length + (d.cache.bytes >= CACHE_BADGE_BYTES ? 1 : 0);
+      var n = d.autoremove.length + d.leftovers.length + d.headers.length + (d.cache.bytes >= CACHE_BADGE_BYTES ? 1 : 0);
       $('#aptm-clean-cnt').text(n).toggle(n > 0);
       renderCleanup();
     });
@@ -922,6 +922,14 @@
           '<td class="act"><button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '">вычистить</button></td></tr>';
       }).join('') + '</tbody></table>' : '',
       d.leftovers.length ? '<button class="aptm-btn sm main" data-act="purge-leftovers">Вычистить все (' + Math.min(d.leftovers.length, 200) + ')</button>' : ''));
+    var hdrKb = d.headers.reduce(function (s, p) { return s + p.size_kb; }, 0);
+    html.push(cleanCard('Заголовки удалённых ядер' + (d.headers.length ? ': ' + d.headers.length : ''),
+      d.headers.length
+        ? 'Самих ядер этих версий на сервере уже нет, а заголовки остались: обычно их ставят для сборки модулей (DKMS) и забывают. ' +
+          'apt не убирает их сам, потому что они помечены как поставленные вручную. Освободится около ' + fmtSize(hdrKb) + '.'
+        : 'Всё чисто: у каждых заголовков есть своё ядро.',
+      d.headers.length ? '<div class="pk" style="margin-top:6px">' + esc(d.headers.map(function (p) { return p.name; }).join(', ')) + '</div>' : '',
+      d.headers.length ? '<button class="aptm-btn sm main" data-act="remove-headers">Удалить</button>' : ''));
     html.push(cleanCard('Кеш скачанных пакетов' + (d.cache.files ? ': ' + fmtBytes(d.cache.bytes) : ''),
       d.cache.files
         ? 'apt хранит каждый скачанный .deb в /var/cache/apt/archives (' + d.cache.files + ' ' + plural(d.cache.files, 'файл', 'файла', 'файлов') + '). Для работы они не нужны: если пакет понадобится снова, apt скачает его заново.'
@@ -1140,6 +1148,9 @@
       case 'info': pkgInfo(name); break;
       case 'search': search(); break;
       case 'installed-reload': loadInstalled(); break;
+      case 'remove-headers':
+        confirmAction('remove', state.cleanup.headers.map(function (p) { return p.name; }));
+        break;
       case 'purge-leftovers':
         confirmAction('purge', state.cleanup.leftovers.map(function (p) { return p.name; }).slice(0, 200));
         break;

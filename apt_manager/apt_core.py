@@ -829,6 +829,33 @@ def installed_sizes(names):
     return sizes
 
 
+KVER_RE = r'(\d+\.\d+\.\d+-\d+)'
+HEADERS_RE = re.compile(r'^linux-headers-' + KVER_RE + r'(?:-[a-z0-9]+)?$')
+KERNEL_PKG_RE = re.compile(r'^linux-(?:image(?:-unsigned)?|modules)-' + KVER_RE + r'-[a-z0-9]+$')
+
+
+def kernel_version(release):
+    """6.8.0-155-generic → 6.8.0-155: под этой версией живут и образ, и заголовки."""
+    m = re.match(KVER_RE, release)
+    return m.group(1) if m else ''
+
+
+def orphan_headers(installed, running=None):
+    """Заголовки ядер, для которых не установлено ни образа, ни модулей той же версии.
+
+    Метапакеты вроде linux-headers-generic не попадают (у них нет номера версии),
+    заголовки работающего ядра не попадают никогда.
+    """
+    running = kernel_version(running or os.uname().release)
+    kernels = {KERNEL_PKG_RE.match(n).group(1) for n in installed if KERNEL_PKG_RE.match(n)}
+    out = []
+    for n in installed:
+        m = HEADERS_RE.match(n)
+        if m and m.group(1) not in kernels and m.group(1) != running:
+            out.append(n)
+    return sorted(out)
+
+
 def list_jobs(limit=30):
     if not os.path.isdir(JOBS_DIR):
         return []

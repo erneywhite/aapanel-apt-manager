@@ -203,13 +203,18 @@ class apt_manager_main:
         auto = [p['name'] for p in sim['remove']]
         sizes = core.installed_sizes(auto)
         _, out, _ = core.run(['dpkg-query', '-W', '-f', core.DPKG_FORMAT], timeout=60)
-        leftovers = [{'name': p['name'], 'desc': p['desc']} for p in core.parse_dpkg_list(out) if p['config_only']]
+        pkgs = core.parse_dpkg_list(out)
+        leftovers = [{'name': p['name'], 'desc': p['desc']} for p in pkgs if p['config_only']]
+        sizes_all = {p['name']: p['size_kb'] for p in pkgs if p['installed']}
+        headers = [{'name': n, 'size_kb': sizes_all.get(n, 0)}
+                   for n in core.orphan_headers([p['name'] for p in pkgs if p['installed']])]
         conf = core.conffiles_for([p['name'] for p in leftovers]) if leftovers else {}
         for p in leftovers:
             p['conffiles'] = len(conf.get(p['name'], []))
         return ok({
             'autoremove': [{'name': n, 'size_kb': sizes.get(n.split(':')[0], 0)} for n in auto],
             'leftovers': leftovers,
+            'headers': headers,
             'cache': core.apt_cache_size(),
         })
 

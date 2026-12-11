@@ -34,7 +34,7 @@ The full list of installed packages, filterable by: installed manually or pulled
 
 ### Cleanup
 
-Everything that can be cleaned up, on one tab with a counter: dependencies nothing needs any more (`autoremove`, with the space it frees), leftovers of removed packages (the `rc` state, usually old kernels) and the cache of downloaded `.deb` files in `/var/cache/apt/archives` (`apt-get clean`). Each goes through the same confirmation dialog.
+Everything that can be cleaned up, on one tab with a counter: dependencies nothing needs any more (`autoremove`, with the space it frees), leftovers of removed packages (the `rc` state, usually old kernels), headers of kernels that are no longer installed (often left behind for DKMS and marked as manually installed, so `autoremove` never takes them) and the cache of downloaded `.deb` files in `/var/cache/apt/archives` (`apt-get clean`). Each goes through the same confirmation dialog.
 
 ### Jobs
 

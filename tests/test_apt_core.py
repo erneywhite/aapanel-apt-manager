@@ -210,6 +210,31 @@ class InstalledAndKernel(unittest.TestCase):
         self.assertIsNone(core.parse_livepatch('not json'))
 
 
+class OrphanHeaders(unittest.TestCase):
+    # как на netcup: ядра 147 и 155 стоят, от 101 остались только заголовки
+    INSTALLED = ['linux-headers-6.8.0-101', 'linux-headers-6.8.0-101-generic',
+                 'linux-headers-6.8.0-155', 'linux-headers-6.8.0-155-generic', 'linux-headers-generic',
+                 'linux-image-6.8.0-147-generic', 'linux-modules-6.8.0-147-generic',
+                 'linux-image-6.8.0-155-generic', 'linux-modules-6.8.0-155-generic', 'linux-generic', 'ncdu']
+
+    def test_finds_headers_without_kernel(self):
+        self.assertEqual(core.orphan_headers(self.INSTALLED, '6.8.0-155-generic'),
+                         ['linux-headers-6.8.0-101', 'linux-headers-6.8.0-101-generic'])
+
+    def test_running_kernel_headers_never_listed(self):
+        # даже если пакета образа почему-то нет, заголовки работающего ядра не трогаем
+        self.assertEqual(core.orphan_headers(['linux-headers-6.8.0-155-generic'], '6.8.0-155-generic'), [])
+
+    def test_unsigned_and_cloud_flavours(self):
+        installed = ['linux-image-unsigned-6.8.0-160-generic', 'linux-headers-6.8.0-160-generic',
+                     'linux-headers-6.8.0-1012-aws', 'linux-image-6.8.0-1012-aws', 'linux-headers-6.8.0-1009-aws']
+        self.assertEqual(core.orphan_headers(installed, '6.8.0-160-generic'), ['linux-headers-6.8.0-1009-aws'])
+
+    def test_kernel_version(self):
+        self.assertEqual(core.kernel_version('6.8.0-155-generic'), '6.8.0-155')
+        self.assertEqual(core.kernel_version('6.8.0-1012-aws'), '6.8.0-1012')
+
+
 class Guards(unittest.TestCase):
 
     def test_panel_conflict_blocked(self):
