@@ -8,7 +8,7 @@ A plugin for [aaPanel](https://www.aapanel.com) that manages apt packages from t
 
 Before every action the plugin asks apt what exactly it is going to do and shows that in a confirmation dialog. Packages that would be removed are highlighted in red before anything runs.
 
-The plugin interface is in Russian for now.
+The interface follows the panel language: Russian when the panel is in Russian, English otherwise.
 
 ## Features
 
@@ -99,6 +99,7 @@ apt_manager/
   apt_core.py          apt logic: output parsing, safety checks, commands, background jobs
   apt_sources.py       apt sources: parsing both formats, edits, validation, backups, mirrors
   apt_keys.py          repository keys: who signed a repository, binding keys, global keyring
+  apt_i18n.py          translation of backend messages (Russian source, English dictionary)
   apt_manager_main.py  methods called by the plugin window
   index.html           user interface
   info.json, install.sh, icon.png
@@ -117,6 +118,8 @@ Build the archive:
 ```bash
 python3 tools/build.py
 ```
+
+Strings are written in Russian and wrapped in `_()` in Python and `t()` in the interface; `tests/test_i18n.py` fails if any of them has no English translation.
 
 CI runs the tests on Ubuntu 24.04 and uploads the built zip as an artifact.
 

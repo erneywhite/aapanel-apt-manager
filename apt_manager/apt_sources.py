@@ -15,6 +15,7 @@ import tempfile
 import time
 
 import apt_core as core
+from apt_i18n import _
 
 SOURCES_LIST = '/etc/apt/sources.list'
 PARTS_DIR = '/etc/apt/sources.list.d'
@@ -58,7 +59,7 @@ def resolve(path):
         return SOURCES_LIST
     name = os.path.basename(path or '')
     if not FILE_RE.match(name) or os.path.join(PARTS_DIR, name) != path:
-        raise SourcesError('Недопустимый файл источников: %s' % path)
+        raise SourcesError(_('Недопустимый файл источников: %s', path))
     return path
 
 
@@ -144,7 +145,7 @@ def parse_deb822(text):
             'types': f.get('types', ('', 0))[0].split(), 'uris': f.get('uris', ('', 0))[0].split(),
             'suites': f.get('suites', ('', 0))[0].split(), 'components': f.get('components', ('', 0))[0].split(),
             # ключ может быть вписан прямо в файл (BEGIN PGP PUBLIC KEY BLOCK)
-            'signed_by': 'ключ внутри файла' if '\n' in signed or 'BEGIN PGP' in signed else signed,
+            'signed_by': _('ключ внутри файла') if '\n' in signed or 'BEGIN PGP' in signed else signed,
             'arch': f.get('architectures', ('', 0))[0],
         })
         stanza += 1
@@ -198,7 +199,7 @@ def toggle(path, text, pos, enable, expect_uri):
     entries = parse_file(path, text)
     entry = next((e for e in entries if e['pos'] == pos), None)
     if not entry or expect_uri not in entry['uris']:
-        raise SourcesError('Файл изменился с момента загрузки списка, обновите его')
+        raise SourcesError(_('Файл изменился с момента загрузки списка, обновите его'))
     if entry['enabled'] == enable:
         return text
     if fmt_of(path) == 'list':
@@ -252,7 +253,7 @@ def validate(changes):
     try:
         parts = os.path.join(tmp, 'parts')
         os.makedirs(parts)
-        files, _ = source_files()
+        files, __ = source_files()
         content = {p: core._read(p) for p in files}
         content.update(changes)
         main = os.path.join(tmp, 'sources.list')
@@ -271,7 +272,7 @@ def validate(changes):
             if line.startswith('E: ') and line not in errors:
                 errors.append(line[3:].replace(parts + '/', PARTS_DIR + '/').replace(main, SOURCES_LIST))
         if code != 0 and not errors:
-            errors.append('apt не смог прочитать источники (код %d)' % code)
+            errors.append(_('apt не смог прочитать источники (код %d)', code))
         return errors
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -279,12 +280,12 @@ def validate(changes):
 
 def _check_text(text):
     if not isinstance(text, str):
-        raise SourcesError('Пустой текст')
+        raise SourcesError(_('Пустой текст'))
     text = text.replace('\r\n', '\n')
     if len(text.encode('utf-8')) > MAX_SIZE:
-        raise SourcesError('Файл больше %d КБ' % (MAX_SIZE // 1024))
+        raise SourcesError(_('Файл больше %d КБ', MAX_SIZE // 1024))
     if '\0' in text:
-        raise SourcesError('В тексте есть нулевые байты')
+        raise SourcesError(_('В тексте есть нулевые байты'))
     return text if text.endswith('\n') or not text else text + '\n'
 
 
@@ -302,13 +303,13 @@ def write_changes(changes, reason, remove_keys=(), restore_keys=None):
     restore_keys = restore_keys or {}
     for k in list(remove_keys) + list(restore_keys):
         if not TRUSTED_KEY_RE.match(k):
-            raise SourcesError('Недопустимый файл ключа: %s' % k)
+            raise SourcesError(_('Недопустимый файл ключа: %s', k))
     errors = validate(changes)
     if errors:
-        raise SourcesError('apt не примет такие источники: ' + '; '.join(errors[:3]))
+        raise SourcesError(_('apt не примет такие источники: %s', '; '.join(errors[:3])))
     busy = core.apt_busy()
     if busy:
-        raise SourcesError(busy['text'] + '. Подождите, пока он закончит.')
+        raise SourcesError(_('%s. Подождите, пока он закончит.', busy['text']))
     backup_id = time.strftime('%Y%m%d-%H%M%S') + '-' + os.urandom(2).hex()
     bdir = os.path.join(BACKUP_DIR, backup_id)
     os.makedirs(bdir, mode=0o700)
@@ -379,14 +380,14 @@ def list_backups(limit=30):
 def restore_backup(backup_id):
     """Возвращает файлы из бэкапа. Сам откат тоже идёт через write_changes, то есть с проверкой и бэкапом."""
     if not re.match(r'^\d{8}-\d{6}-[0-9a-f]{4}$', backup_id or ''):
-        raise SourcesError('Неверный id бэкапа')
+        raise SourcesError(_('Неверный id бэкапа'))
     bdir = os.path.join(BACKUP_DIR, backup_id)
     try:
         meta = json.loads(core._read(os.path.join(bdir, 'meta.json'), '{}') or '{}')
     except ValueError:
         meta = {}
     if not meta:
-        raise SourcesError('Бэкап не найден')
+        raise SourcesError(_('Бэкап не найден'))
     changes = {}
     for path, existed in meta['files'].items():
         changes[path] = core._read(os.path.join(bdir, os.path.basename(path))) if existed else None
@@ -397,7 +398,7 @@ def restore_backup(backup_id):
                 keys[path] = fh.read()
         else:
             keys[path] = None
-    return write_changes(changes, 'Откат к состоянию до: ' + meta.get('reason', backup_id), restore_keys=keys)
+    return write_changes(changes, _('Откат к состоянию до: %s', meta.get('reason', backup_id)), restore_keys=keys)
 
 
 # ---------------------------------------------------------------- зеркала
@@ -417,7 +418,7 @@ def current_archive():
 def normalize_mirror(uri):
     uri = (uri or '').strip()
     if not MIRROR_URI_RE.match(uri):
-        raise SourcesError('Адрес зеркала: http(s)://хост/путь/, без пробелов и параметров')
+        raise SourcesError(_('Адрес зеркала: http(s)://хост/путь/, без пробелов и параметров'))
     return uri if uri.endswith('/') else uri + '/'
 
 
@@ -457,5 +458,5 @@ def set_mirror(new_uri):
             changes[f['path']] = new_text
             total += n
     if not changes:
-        raise SourcesError('Не нашёл записей основного зеркала Ubuntu, менять нечего')
-    return write_changes(changes, 'Зеркало Ubuntu → ' + new_uri), total
+        raise SourcesError(_('Не нашёл записей основного зеркала Ubuntu, менять нечего'))
+    return write_changes(changes, _('Зеркало Ubuntu → %s', new_uri)), total

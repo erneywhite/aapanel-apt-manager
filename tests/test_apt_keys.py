@@ -8,6 +8,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'apt_manager'))
+os.environ.setdefault('APTM_LANG', 'ru')  # сообщения в тестах сверяем по-русски
 
 import apt_keys as keys  # noqa: E402
 import apt_sources as src  # noqa: E402

@@ -254,7 +254,7 @@
   function api(method, data) {
     var clash = RESERVED.filter(function (k) { return data && k in data; });
     if (clash.length) {
-      layer.msg('Ошибка плагина: поле ' + clash.join(', ') + ' занято панелью', { icon: 2 });
+      layer.msg(t('Ошибка плагина: поле {f} занято панелью', { f: clash.join(', ') }), { icon: 2 });
       return Promise.reject(new Error('reserved field ' + clash.join(',')));
     }
     return new Promise(function (resolve, reject) {
@@ -262,24 +262,24 @@
         if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { } }
         if (res && res.status) resolve(res);
         else {
-          var msg = (res && res.msg) || 'Ошибка запроса';
+          var msg = (res && res.msg) || t('Ошибка запроса');
           layer.msg(esc(msg), { icon: 2, time: 6000 });
           reject(new Error(msg));
         }
       }).fail(function (xhr) {
-        layer.msg('Панель не ответила (' + xhr.status + ')', { icon: 2 });
+        layer.msg(t('Панель не ответила ({code})', { code: xhr.status }), { icon: 2 });
         reject(new Error('http ' + xhr.status));
       });
     });
   }
 
   function ago(ts) {
-    if (!ts) return 'никогда';
+    if (!ts) return t('никогда');
     var s = Math.floor(Date.now() / 1000) - ts;
-    if (s < 90) return 'только что';
-    if (s < 3600) return Math.round(s / 60) + ' мин назад';
-    if (s < 86400 * 2) return Math.round(s / 3600) + ' ч назад';
-    return Math.round(s / 86400) + ' дн назад';
+    if (s < 90) return t('только что');
+    if (s < 3600) return t('{n} мин назад', { n: Math.round(s / 60) });
+    if (s < 86400 * 2) return t('{n} ч назад', { n: Math.round(s / 3600) });
+    return t('{n} дн назад', { n: Math.round(s / 86400) });
   }
 
   function fmtTime(ts) {
@@ -295,6 +295,301 @@
   var LANG = 'ru';
 
   var EN = {
+    'Загрузка…': 'Loading…',
+    'Обновления': 'Updates',
+    'Пакеты': 'Packages',
+    'Задачи': 'Jobs',
+    'Репозитории': 'Repositories',
+    'Автообновления': 'Auto-updates',
+    'Очистка': 'Cleanup',
+    'Проверить обновления': 'Check for updates',
+    'Обновить выбранные': 'Upgrade selected',
+    'Обновить всё': 'Upgrade all',
+    'Поиск в репозитории': 'Search repositories',
+    'Установленные': 'Installed',
+    'Найти': 'Search',
+    'только в именах': 'names only',
+    'ставить рекомендуемые': 'install recommended packages',
+    'Найдите пакет, чтобы установить, обновить или удалить его': 'Search for a package to install, upgrade or remove it',
+    'Замороженные пакеты': 'Held packages',
+    '(apt-mark hold: их не обновляет ни apt, ни unattended-upgrades)': '(apt-mark hold: neither apt nor unattended-upgrades will upgrade them)',
+    'все': 'all',
+    'установленные вручную': 'manually installed',
+    'поставленные как зависимости': 'installed as dependencies',
+    'с обновлениями': 'with updates',
+    'замороженные': 'held',
+    'удалённые, но со следами (rc)': 'removed, with leftovers (rc)',
+    'недоустановленные': 'half-installed',
+    'по имени': 'by name',
+    'по размеру': 'by size',
+    'Обновить список': 'Reload list',
+    'Задач пока не было': 'No jobs yet',
+    'История': 'History',
+    'Имя пакета или слово из описания': 'Package name or a word from the description',
+    'apt по умолчанию ставит и рекомендуемые пакеты. На сервере они обычно лишние.': 'By default apt also installs recommended packages. On a server they are usually unnecessary.',
+    'Фильтр по имени или описанию': 'Filter by name or description',
+    'Ошибка плагина: поле {f} занято панелью': 'Plugin error: the field {f} is reserved by the panel',
+    'Ошибка запроса': 'Request failed',
+    'Панель не ответила ({code})': 'The panel did not respond ({code})',
+    'никогда': 'never',
+    'только что': 'just now',
+    '{n} мин назад': '{n} min ago',
+    '{n} ч назад': '{n} h ago',
+    '{n} дн назад': '{n} d ago',
+    'Выполняется задача': 'A job is running',
+    'смотреть': 'view',
+    'apt свободен': 'apt is idle',
+    'Ядро {v}': 'Kernel {v}',
+    'нужна перезагрузка': 'reboot required',
+    'dpkg --configure -a: доделать прерванную установку': 'dpkg --configure -a: finish an interrupted installation',
+    'Починить dpkg': 'Repair dpkg',
+    'Списки пакетов обновлялись {when}': 'Package lists last updated: {when}',
+    'Смотрю, что можно обновить…': 'Looking for updates…',
+    'Всё обновлено. Нажмите «Проверить обновления», чтобы скачать свежие списки пакетов.': 'Everything is up to date. Click "Check for updates" to download fresh package lists.',
+    'заморожен': 'held',
+    '{n} {pkgs}, из них {sec} с исправлениями безопасности': '{n} {pkgs}, {sec} of them with security fixes',
+    '{n} {pkgs}': '{n} {pkgs}',
+    'Пакет': 'Package',
+    'Сейчас': 'Current',
+    'Станет': 'New',
+    'Источник': 'Source',
+    '<strong>Придержаны apt:</strong> для их обновления нужны новые пакеты или удаление старых, поэтому обычный upgrade их пропускает. Можно обновить по одному, перед запуском будет видно, что apt добавит.': '<strong>Kept back by apt:</strong> upgrading them needs new packages or removal of old ones, so a plain upgrade skips them. You can upgrade them one by one, and you will see what apt adds before it runs.',
+    'обновить отдельно': 'upgrade separately',
+    '<strong>Ждут поэтапной раскатки Ubuntu:</strong> <span class="pk">{list}</span>. Ubuntu выдаёт эти обновления части серверов за раз, до этого сервера они дойдут сами.': '<strong>Waiting for Ubuntu phased rollout:</strong> <span class="pk">{list}</span>. Ubuntu releases these updates to a share of servers at a time, they will reach this server on their own.',
+    'Не удалось получить список обновлений': 'Could not get the list of updates',
+    '<strong>Больше не нужны:</strong> <span class="pk">{list}</span>': '<strong>No longer needed:</strong> <span class="pk">{list}</span>',
+    'Удалить ненужные зависимости (autoremove)': 'Remove unneeded dependencies (autoremove)',
+    'Обновить выбранные ({n})': 'Upgrade selected ({n})',
+    'Считаю, что сделает apt…': 'Working out what apt will do…',
+    'apt говорит, что делать нечего: всё уже в нужном состоянии.': 'apt says there is nothing to do: everything is already in the desired state.',
+    'Обновится: {n}': 'To upgrade: {n}',
+    'Установится новых: {n}': 'New to install: {n}',
+    'Будет удалено: {n}': 'To remove: {n}',
+    '<p class="aptm-muted">Конфиги останутся на месте ({list}). Если поставить пакет снова, он подхватит старые настройки. Удалить их вместе с программой можно кнопкой «удалить с конфигами».</p>': '<p class="aptm-muted">Config files will stay in place ({list}). If you install the package again, it will pick up the old settings. To delete them along with the program, use the "remove with configs" button.</p>',
+    'Будет удалено вместе с конфигами: {n}': 'To remove with configs: {n}',
+    'Удалятся конфиги: {n}': 'Config files to delete: {n}',
+    'Если вы их правили, сохраните копию заранее: восстановить будет нечем.': 'If you edited them, save a copy first: there will be nothing to restore from.',
+    'Не обновятся (придержаны): {list}': 'Will not be upgraded (kept back): {list}',
+    'Скачать: {size}. ': 'Download: {size}. ',
+    'Освободится: {size}': 'Space freed: {size}',
+    'Займёт на диске: {size}': 'Disk space used: {size}',
+    'Закрыть': 'Close',
+    'Изменённые вами конфиги apt не тронет: новые версии ляжут рядом как .dpkg-dist.': 'apt will not touch config files you changed: new versions are saved next to them as .dpkg-dist.',
+    'Выполнить': 'Run',
+    'Отмена': 'Cancel',
+    'выполняется': 'running',
+    'готово': 'done',
+    'ошибка, код {code}': 'failed, code {code}',
+    'прервана': 'interrupted',
+    '<strong>Нужна перезагрузка</strong> из-за: <span class="pk">{list}</span>. Перезагрузите сервер, когда будет удобно.': '<strong>Reboot required</strong> because of: <span class="pk">{list}</span>. Reboot the server when convenient.',
+    '<strong>Нужна перезагрузка</strong>. Перезагрузите сервер, когда будет удобно.': '<strong>Reboot required</strong>. Reboot the server when convenient.',
+    'перезапущена в {time}': 'restarted at {time}',
+    'needrestart не перезапускает эту службу сам: это может оборвать сеанс, контейнеры или сеть': 'needrestart does not restart this service on its own: it could cut your session, containers or network',
+    'лучше перезагрузить сервер': 'better to reboot the server',
+    'перезапустить': 'restart',
+    'Службы работают со старыми библиотеками:': 'Services running with old libraries:',
+    '{n}, перезапущено {done}': '{n}, {done} restarted',
+    'Перезапустить все ({n})': 'Restart all ({n})',
+    'Все перезапущены': 'All restarted',
+    '«Перезапустить все» не трогает {n} {svc}: needrestart сам их не перезапускает, потому что это может оборвать сеанс, остановить контейнеры или сеть. Их надёжнее обновить перезагрузкой сервера.': '"Restart all" skips {n} {svc}: needrestart does not restart them on its own because that could cut your session or stop containers or the network. It is safer to refresh them by rebooting the server.',
+    'перезапускаю…': 'restarting…',
+    'ошибка': 'error',
+    'Пока пусто': 'Nothing yet',
+    'Когда': 'When',
+    'Что': 'What',
+    'Статус': 'Status',
+    'лог': 'log',
+    'apt-get purge: убрать конфиги и служебные файлы удалённого пакета': 'apt-get purge: delete the configs and leftover files of a removed package',
+    'вычистить следы': 'purge leftovers',
+    'Установка пакета не доделана': 'The package installation is unfinished',
+    'починить dpkg': 'repair dpkg',
+    'Конфликтует с программами aaPanel': 'Conflicts with software managed by aaPanel',
+    'установить': 'install',
+    'обновить': 'upgrade',
+    'разморозить': 'unhold',
+    'apt-mark hold: не обновлять этот пакет': 'apt-mark hold: do not upgrade this package',
+    'заморозить': 'hold',
+    'Программа удалится, её конфиги в /etc останутся': 'The program will be removed, its configs in /etc will stay',
+    'удалить': 'remove',
+    'apt-get purge: удалить и программу, и её конфиги': 'apt-get purge: remove both the program and its configs',
+    'удалить с конфигами': 'remove with configs',
+    'не установлен, есть {v}': 'not installed, {v} available',
+    'не установлен': 'not installed',
+    'Такие программы ставятся через магазин aaPanel': 'Such software is installed from the aaPanel app store',
+    'через aaPanel': 'via aaPanel',
+    'Введите хотя бы 2 символа': 'Enter at least 2 characters',
+    'Ищу…': 'Searching…',
+    'Ничего не нашлось. Попробуйте снять галку «только в именах».': 'Nothing found. Try unchecking "names only".',
+    'Ничего не нашлось': 'Nothing found',
+    'Найдено {n} {pkgs}, показаны первые {shown}: точные совпадения и начинающиеся с запроса идут сверху': 'Found {n} {pkgs}, showing the first {shown}: exact matches and names starting with the query come first',
+    'Найдено {n} {pkgs}': 'Found {n} {pkgs}',
+    'Версия': 'Version',
+    'Поиск не удался': 'Search failed',
+    '{n} КБ': '{n} KB',
+    '{n} МБ': '{n} MB',
+    'Читаю список пакетов…': 'Reading the package list…',
+    'Не удалось получить список': 'Could not get the list',
+    ', {size} на диске': ', {size} on disk',
+    '. Показаны первые {n}, уточните фильтр': '. Showing the first {n}, narrow the filter',
+    'Эти пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge (у старых ядер это остатки модулей). Обычно их можно смело вычистить.': 'These packages were removed but left something behind: configs in /etc or service files that only purge deletes (for old kernels these are module leftovers). They can usually be purged safely.',
+    'Вычистить все остатки ({n})': 'Purge all leftovers ({n})',
+    'Ничего не подходит под фильтр': 'Nothing matches the filter',
+    'удалён, осталось конфигов: {n}': 'removed, configs left: {n}',
+    'удалён, остались служебные файлы': 'removed, service files left',
+    'не доустановлен': 'half-installed',
+    'Поставлен как зависимость другого пакета': 'Installed as a dependency of another package',
+    'зависимость': 'dependency',
+    'Размер': 'Size',
+    'Нет': 'None',
+    'Установлен': 'Installed',
+    'нет': 'no',
+    'Доступна': 'Available',
+    'Раздел': 'Section',
+    'Зависит от': 'Depends',
+    'Рекомендует': 'Recommends',
+    'Сайт': 'Website',
+    '{name} заморожен': '{name} held',
+    '{name} разморожен': '{name} unheld',
+    'unattended-upgrades не установлен: обновления безопасности ставятся только вручную.': 'unattended-upgrades is not installed: security updates are only installed manually.',
+    'unattended-upgrades работает: каждый день обновляет списки пакетов и сам ставит обновления безопасности.': 'unattended-upgrades is active: it refreshes the package lists every day and installs security updates by itself.',
+    'unattended-upgrades работает: сам ставит обновления безопасности.': 'unattended-upgrades is active: it installs security updates by itself.',
+    'unattended-upgrades установлен, но выключен: обновления безопасности сами не ставятся.': 'unattended-upgrades is installed but disabled: security updates are not installed automatically.',
+    'Служба': 'Service',
+    'Журнал unattended-upgrades': 'unattended-upgrades log',
+    'Журнал пуст': 'The log is empty',
+    'Перезапуск служб после обновлений': 'Restarting services after upgrades',
+    'needrestart не установлен, поэтому после обновлений никто не проверяет, какие службы ещё работают со старыми библиотеками.': 'needrestart is not installed, so nothing checks which services are still running with old libraries after upgrades.',
+    'установить needrestart': 'install needrestart',
+    'Перезапускать службы автоматически': 'Restart services automatically',
+    'Сейчас: после каждого обновления, в том числе ночного от unattended-upgrades, needrestart сам перезапускает службы со старыми библиотеками (MySQL, PHP-FPM, nginx, ssh…). Исправления безопасности начинают действовать сразу, ценой пары секунд недоступности службы. Подходит для серверов, где короткий перезапуск не страшен.': 'Now: after every upgrade, including the nightly one from unattended-upgrades, needrestart restarts services that use old libraries (MySQL, PHP-FPM, nginx, ssh…). Security fixes take effect immediately, at the cost of a few seconds of downtime for the service. Fits servers where a short restart is harmless.',
+    'Сейчас: службы не трогаются, их список виден после задачи в плагине, перезапуск вручную. Подходит для прода, где перезапуск надо планировать. Пока службу не перезапустили, она работает со старой, возможно уязвимой библиотекой.': 'Now: services are left alone, the list is shown in the plugin after a job, restart them manually. Fits production, where restarts have to be planned. Until a service is restarted, it keeps running with the old, possibly vulnerable library.',
+    'Сейчас needrestart спрашивает в терминале (режим «i»). При ночных обновлениях спросить некого, поэтому он только пишет список.': 'Now needrestart asks in the terminal (mode "i"). During nightly upgrades there is nobody to ask, so it only prints a list.',
+    'Режим задан в <span class="pk">{src}</span>: этот файл читается после файла плагина, поэтому тумблер его не перебьёт. Уберите строку <span class="pk">$nrconf{restart}</span> оттуда, если хотите управлять отсюда.': 'The mode is set in <span class="pk">{src}</span>: that file is read after the plugin file, so the toggle cannot override it. Remove the <span class="pk">$nrconf{restart}</span> line there if you want to control it from here.',
+    'Ядро и Livepatch': 'Kernel and Livepatch',
+    'патчи применены': 'patches applied',
+    'патчей для этого ядра пока нет, всё актуально': 'no patches for this kernel yet, everything is current',
+    'применяет патчи': 'applying patches',
+    'не смог применить патч': 'failed to apply a patch',
+    'патчи не применены': 'patches not applied',
+    'ядро больше не поддерживается, нужна перезагрузка в новое ядро': 'the kernel is no longer supported, reboot into a new kernel',
+    'Работающее ядро': 'Running kernel',
+    'Livepatch ставит исправления безопасности прямо в работающее ядро, без перезагрузки.': 'Livepatch applies security fixes to the running kernel without a reboot.',
+    'Сейчас: {state}.': 'Now: {state}.',
+    'Без перезагрузки в новое ядро сервер может жить до {date}.': 'Without a reboot into a new kernel the server can run until {date}.',
+    'Поддержка ядра': 'Kernel support',
+    'поддерживается': 'supported',
+    'Версия патча': 'Patch version',
+    'Закрыто CVE': 'CVEs fixed',
+    'Последняя проверка': 'Last check',
+    'Ubuntu Pro подключён, но Livepatch не включён. Включить можно командой <span class="pk">pro enable livepatch</span>: в бесплатной персональной подписке это до 5 машин.': 'Ubuntu Pro is attached but Livepatch is not enabled. Enable it with <span class="pk">pro enable livepatch</span>: the free personal subscription covers up to 5 machines.',
+    'Livepatch не настроен. Он входит в Ubuntu Pro, а бесплатная персональная подписка покрывает до 5 машин: ubuntu.com/pro, затем <span class="pk">pro attach</span> и <span class="pk">pro enable livepatch</span>.': 'Livepatch is not set up. It is part of Ubuntu Pro, and the free personal subscription covers up to 5 machines: ubuntu.com/pro, then <span class="pk">pro attach</span> and <span class="pk">pro enable livepatch</span>.',
+    'Включено в Pro': 'Enabled in Pro',
+    'Перезагрузка': 'Reboot',
+    'нужна': 'required',
+    '{n} ГБ': '{n} GB',
+    'Ненужные зависимости': 'Unneeded dependencies',
+    'Их ставили как зависимости других пакетов, а теперь они никому не нужны. Освободится около {size}. Перед удалением будет видно, что именно уйдёт.': 'These were installed as dependencies of other packages and nothing needs them now. About {size} will be freed. You will see exactly what goes before anything is removed.',
+    'Всё чисто: ненужных зависимостей нет.': 'All clean: no unneeded dependencies.',
+    'Удалить (autoremove)': 'Remove (autoremove)',
+    'Остатки удалённых пакетов': 'Leftovers of removed packages',
+    'Пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge. Чаще всего это старые ядра.': 'The packages were removed but left something behind: configs in /etc or service files that only purge deletes. Most often these are old kernels.',
+    'Всё чисто: остатков нет.': 'All clean: no leftovers.',
+    'конфигов: {n}': 'configs: {n}',
+    'только служебные файлы': 'service files only',
+    'вычистить': 'purge',
+    'Вычистить все ({n})': 'Purge all ({n})',
+    'Заголовки удалённых ядер': 'Headers of removed kernels',
+    'Самих ядер этих версий на сервере уже нет, а заголовки остались: обычно их ставят для сборки модулей (DKMS) и забывают. apt не убирает их сам, потому что они помечены как поставленные вручную. Освободится около {size}.': 'The kernels of these versions are gone from the server but their headers are still here: they are usually installed to build modules (DKMS) and then forgotten. apt does not remove them itself because they are marked as manually installed. About {size} will be freed.',
+    'Всё чисто: у каждых заголовков есть своё ядро.': 'All clean: every set of headers has its kernel.',
+    'Удалить': 'Remove',
+    'Кеш скачанных пакетов': 'Downloaded package cache',
+    'apt хранит каждый скачанный .deb в /var/cache/apt/archives ({n} {files}). Для работы они не нужны: если пакет понадобится снова, apt скачает его заново.': 'apt keeps every downloaded .deb in /var/cache/apt/archives ({n} {files}). They are not needed to run anything: if a package is needed again, apt downloads it again.',
+    'Кеш пуст.': 'The cache is empty.',
+    'Очистить (apt-get clean)': 'Clean (apt-get clean)',
+    'Ubuntu Pro: этим файлом управляет команда pro': 'Ubuntu Pro: this file is managed by the pro command',
+    'сторонний': 'third-party',
+    'Не удалось прочитать источники': 'Could not read the sources',
+    'Зеркало Ubuntu': 'Ubuntu mirror',
+    'Сейчас:': 'Currently:',
+    'не найдено': 'not found',
+    'Проверить зеркала': 'Test mirrors',
+    'Меняется только основное зеркало (обычные пакеты и обновления). Обновления безопасности по-прежнему идут с security.ubuntu.com.': 'Only the main mirror changes (regular packages and updates). Security updates still come from security.ubuntu.com.',
+    'Источники': 'Sources',
+    'однострочный': 'one-line',
+    'управляется командой pro, только просмотр': 'managed by the pro command, view only',
+    'редактировать': 'edit',
+    'удалить файл': 'delete file',
+    'Записей нет, только комментарии': 'No entries, comments only',
+    'Записей нет': 'No entries',
+    'исходники': 'sources',
+    'Не указан signed-by: пакеты из этого репозитория примутся с подписью любого ключа из общего доверенного набора, а не только ключа этого проекта': 'No signed-by set: packages from this repository will be accepted with a signature from any key in the shared trusted keyring, not only the project key',
+    'ключ не указан': 'no key set',
+    'привязать ключ': 'bind key',
+    'Выключить': 'Disable',
+    'Включить': 'Enable',
+    'ключ {k}': 'key {k}',
+    'apt не читает эти файлы из-за имени (нужно .list или .sources): {list}': 'apt ignores these files because of their names (they must end in .list or .sources): {list}',
+    'История правок': 'Edit history',
+    'Правок через плагин ещё не было. Перед каждой правкой плагин сохраняет копию файлов, и её можно вернуть.': 'No edits through the plugin yet. Before every edit the plugin saves a copy of the files, and you can restore it.',
+    'вернуть как было до этого': 'restore the state before this',
+    'Ключи в общем наборе': 'Keys in the shared keyring',
+    'Ключом из /etc/apt/trusted.gpg.d apt проверяет любой репозиторий без signed-by. Привязанный к репозиторию ключ действует только для него.': 'apt verifies any repository without signed-by against the keys in /etc/apt/trusted.gpg.d. A key bound to a repository works only for that repository.',
+    'Общий набор пуст: все репозитории привязаны к своим ключам.': 'The shared keyring is empty: every repository is bound to its own key.',
+    'без имени': 'unnamed',
+    'из пакета {pkg}': 'from package {pkg}',
+    'Этим ключом подписаны репозитории без signed-by': 'Repositories without signed-by are signed with this key',
+    'нужен: {list}': 'needed by: {list}',
+    'ни один репозиторий без signed-by им не подписан': 'no repository without signed-by is signed with it',
+    'убрать из набора': 'remove from keyring',
+    'Для {list} подписи на диске нет, поэтому неизвестно, каким ключом они подписаны. Проверьте обновления, чтобы apt их скачал.': 'There is no signature on disk for {list}, so it is unknown which key signs them. Check for updates so apt downloads them.',
+    'сейчас': 'current',
+    '{n} мс': '{n} ms',
+    'не отвечает': 'not responding',
+    'Зеркало давно не обновлялось': 'The mirror has not been updated for a long time',
+    'списки свежие': 'lists are fresh',
+    'списки {n} ч назад': 'lists {n} h old',
+    'выбрать': 'select',
+    'Зеркало ({suite})': 'Mirror ({suite})',
+    'Ответ': 'Response',
+    'Свежесть': 'Freshness',
+    'Свой адрес, например https://mirror.example.com/ubuntu/': 'Your own address, for example https://mirror.example.com/ubuntu/',
+    'Проверить свой': 'Test custom',
+    'Время ответа меряется с этого сервера. Свежесть берётся из даты в InRelease: обычно ей меньше суток.': 'Response time is measured from this server. Freshness comes from the date in InRelease: it is usually under a day old.',
+    'Проверяю {n} {mirrors}…': 'Testing {n} {mirrors}…',
+    'Перед сохранением apt проверит новый текст на временной копии. Если он ему не понравится, файл не изменится. Старая версия попадёт в историю правок.': 'Before saving, apt checks the new text on a temporary copy. If apt rejects it, the file stays unchanged. The old version goes to the edit history.',
+    'Сохранить': 'Save',
+    'Запустить dpkg --configure -a? Это доделывает установку, которую прервали. Если всё в порядке, команда ничего не изменит.': 'Run dpkg --configure -a? It finishes an installation that was interrupted. If everything is fine, the command changes nothing.',
+    'Удалить скачанные пакеты из /var/cache/apt/archives ({size})? Установленные пакеты это не затронет.': 'Delete the downloaded packages from /var/cache/apt/archives ({size})? Installed packages are not affected.',
+    'Введите адрес зеркала': 'Enter a mirror address',
+    'Переключить основное зеркало Ubuntu на {uri}? Перед заменой плагин сохранит копию файла, вернуть можно в истории правок.': 'Switch the main Ubuntu mirror to {uri}? The plugin saves a copy of the file before replacing it, and you can restore it from the edit history.',
+    'Смена зеркала': 'Change mirror',
+    'Переключить': 'Switch',
+    '<div class="aptm aptm-confirm" style="min-height:0;padding:0"><p>Репозиторий <span class="pk">{uri}</span> подписан ключом:</p><p><strong>{uid}</strong><br><span class="ver">{fpr}</span></p><p>Ключ сейчас лежит в общем наборе: <span class="pk">{file}</span>. Плагин положит его копию в <span class="pk">{target}</span> и допишет к записям этого репозитория <span class="pk">signed-by</span>. Новых ключей не добавляется, репозиторий просто перестанет принимать чужие подписи.</p><p class="aptm-muted">После этого ключ можно будет убрать из общего набора, если он больше никому не нужен.</p></div>': '<div class="aptm aptm-confirm" style="min-height:0;padding:0"><p>The repository <span class="pk">{uri}</span> is signed with the key:</p><p><strong>{uid}</strong><br><span class="ver">{fpr}</span></p><p>The key is currently in the shared keyring: <span class="pk">{file}</span>. The plugin will put a copy of it in <span class="pk">{target}</span> and add <span class="pk">signed-by</span> to the entries of this repository. No new keys are added, the repository will simply stop accepting other signatures.</p><p class="aptm-muted">After that the key can be removed from the shared keyring if nothing else needs it.</p></div>',
+    'Привязать ключ': 'Bind key',
+    'Привязать': 'Bind',
+    'Убрать {path} ({uid}) из общего набора? Ни один репозиторий без signed-by им не подписан, так что apt ничего не потеряет. Копия останется в истории правок.': 'Remove {path} ({uid}) from the shared keyring? No repository without signed-by is signed with it, so apt loses nothing. A copy stays in the edit history.',
+    'Убрать ключ': 'Remove key',
+    'Убрать': 'Remove',
+    'Удалить {file}? apt перестанет брать пакеты из этих репозиториев. Копия файла останется в истории правок.': 'Delete {file}? apt will stop taking packages from these repositories. A copy of the file stays in the edit history.',
+    'Удаление источника': 'Delete source',
+    'Вернуть файлы к состоянию до правки «{reason}»? Текущее состояние тоже сохранится в историю.': 'Restore the files to the state before the edit "{reason}"? The current state is saved to the history too.',
+    'Откат': 'Rollback',
+    'Вернуть': 'Restore',
+    'needrestart сам не перезапускает {svc}: это может оборвать сеанс, остановить контейнеры или сеть. Всё равно перезапустить?': 'needrestart does not restart {svc} on its own: it could cut your session or stop containers or the network. Restart it anyway?',
+    'Перезапуск службы': 'Restart service',
+    'Перезапустить': 'Restart',
+    'пакет': 'package',
+    'пакета': 'packages',
+    'пакетов': 'packages',
+    'службу': 'service',
+    'службы': 'services',
+    'служб': 'services',
+    'файл': 'file',
+    'файла': 'files',
+    'файлов': 'files',
+    'зеркало': 'mirror',
+    'зеркала': 'mirrors',
+    'зеркал': 'mirrors',
   };
 
   function t(s, vars) {
@@ -346,17 +641,17 @@
     return api('get_status').then(function (res) {
       var d = res.data, html = [];
       if (d.busy) html.push('<span><span class="aptm-dot busy"></span>' + esc(d.busy.text) + '</span>');
-      else if (d.running_job) html.push('<span><span class="aptm-dot busy"></span>Выполняется задача <a href="javascript:;" data-act="open-job" data-id="' + esc(d.running_job) + '">смотреть</a></span>');
-      else html.push('<span><span class="aptm-dot"></span>apt свободен</span>');
-      html.push('<span class="aptm-muted">Ядро ' + esc(d.kernel) + '</span>');
+      else if (d.running_job) html.push('<span><span class="aptm-dot busy"></span>' + t('Выполняется задача') + ' <a href="javascript:;" data-act="open-job" data-id="' + esc(d.running_job) + '">' + t('смотреть') + '</a></span>');
+      else html.push('<span><span class="aptm-dot"></span>' + t('apt свободен') + '</span>');
+      html.push('<span class="aptm-muted">' + t('Ядро {v}', { v: esc(d.kernel) }) + '</span>');
       if (d.reboot) {
         var pk = d.reboot.packages.length ? ' (' + esc(d.reboot.packages.join(', ')) + ')' : '';
-        html.push('<span class="aptm-tag sec">нужна перезагрузка</span><span class="aptm-muted">' + pk + '</span>');
+        html.push('<span class="aptm-tag sec">' + t('нужна перезагрузка') + '</span><span class="aptm-muted">' + pk + '</span>');
       }
       html.push('<span class="grow"></span>');
-      html.push('<button class="aptm-btn sm" data-act="dpkg-repair" title="dpkg --configure -a: доделать прерванную установку">Починить dpkg</button>');
+      html.push('<button class="aptm-btn sm" data-act="dpkg-repair" title="' + t('dpkg --configure -a: доделать прерванную установку') + '">' + t('Починить dpkg') + '</button>');
       $('#aptm-status').html(html.join(''));
-      $('#aptm-last-update').text('Списки пакетов обновлялись ' + ago(d.last_update));
+      $('#aptm-last-update').text(t('Списки пакетов обновлялись {when}', { when: ago(d.last_update) }));
       if (d.running_job && !state.timer) openJob(d.running_job, false);
       return d;
     });
@@ -365,59 +660,58 @@
   // ---------------------------------------------------------------- обновления
 
   function loadUpdates() {
-    $('#aptm-updates').html('<div class="aptm-empty">Смотрю, что можно обновить…</div>');
+    $('#aptm-updates').html('<div class="aptm-empty">' + t('Смотрю, что можно обновить…') + '</div>');
     $('#aptm-updates-extra').empty();
     return api('get_updates').then(function (res) {
       var d = res.data;
       state.updates = d.packages;
-      $('#aptm-last-update').text('Списки пакетов обновлялись ' + ago(d.last_update));
+      $('#aptm-last-update').text(t('Списки пакетов обновлялись {when}', { when: ago(d.last_update) }));
       var cnt = d.packages.length;
       $('#aptm-upd-cnt').text(cnt).toggle(cnt > 0);
       $root.find('[data-act="upgrade-all"]').prop('disabled', cnt === 0);
       updateSelectedBtn();
       if (!cnt) {
-        $('#aptm-updates').html('<div class="aptm-empty">Всё обновлено. Нажмите «Проверить обновления», чтобы скачать свежие списки пакетов.</div>');
+        $('#aptm-updates').html('<div class="aptm-empty">' + t('Всё обновлено. Нажмите «Проверить обновления», чтобы скачать свежие списки пакетов.') + '</div>');
       } else {
         var sec = d.packages.filter(function (p) { return p.security; }).length;
         var rows = d.packages.map(function (p) {
           var tags = (p.security ? '<span class="aptm-tag sec">security</span>' : '') +
-            (p.held ? '<span class="aptm-tag hold">заморожен</span>' : '');
+            (p.held ? '<span class="aptm-tag hold">' + t('заморожен') + '</span>' : '');
           return '<tr><td><input type="checkbox" class="aptm-upd" value="' + esc(p.name) + '"' + (p.held ? ' disabled' : '') + '></td>' +
             '<td><span class="aptm-name" data-act="info" data-name="' + esc(p.name) + '">' + esc(p.name) + '</span>' + tags + '</td>' +
             '<td class="ver">' + esc(p.old) + '</td><td class="ver">' + esc(p.new) + '</td>' +
             '<td class="aptm-muted">' + esc(p.suites.join(', ')) + '</td></tr>';
         }).join('');
         $('#aptm-updates').html(
-          '<div class="aptm-muted" style="margin-bottom:6px">' + cnt + ' ' + plural(cnt, 'пакет', 'пакета', 'пакетов') +
-          (sec ? ', из них ' + sec + ' с исправлениями безопасности' : '') + '</div>' +
+          '<div class="aptm-muted" style="margin-bottom:6px">' + (sec
+            ? t('{n} {pkgs}, из них {sec} с исправлениями безопасности', { n: cnt, pkgs: plural(cnt, 'пакет', 'пакета', 'пакетов'), sec: sec })
+            : t('{n} {pkgs}', { n: cnt, pkgs: plural(cnt, 'пакет', 'пакета', 'пакетов') })) + '</div>' +
           '<div class="aptm-scroll"><table class="aptm-table"><thead><tr>' +
-          '<th style="width:28px"><input type="checkbox" id="aptm-upd-all"></th><th>Пакет</th><th>Сейчас</th><th>Станет</th><th>Источник</th>' +
+          '<th style="width:28px"><input type="checkbox" id="aptm-upd-all"></th><th>' + t('Пакет') + '</th><th>' + t('Сейчас') + '</th><th>' + t('Станет') + '</th><th>' + t('Источник') + '</th>' +
           '</tr></thead><tbody>' + rows + '</tbody></table></div>');
       }
       var extra = [];
       if (d.kept_back.length) {
-        extra.push('<div class="aptm-note warn"><strong>Придержаны apt:</strong> для их обновления нужны новые пакеты или удаление старых, поэтому обычный upgrade их пропускает. ' +
-          'Можно обновить по одному, перед запуском будет видно, что apt добавит.<div style="margin-top:6px">' +
+        extra.push('<div class="aptm-note warn">' + t('<strong>Придержаны apt:</strong> для их обновления нужны новые пакеты или удаление старых, поэтому обычный upgrade их пропускает. Можно обновить по одному, перед запуском будет видно, что apt добавит.') + '<div style="margin-top:6px">' +
           d.kept_back.map(function (n) {
-            return '<span class="pk">' + esc(n) + '</span> <button class="aptm-btn sm" data-act="upgrade-one" data-name="' + esc(n) + '">обновить отдельно</button>';
+            return '<span class="pk">' + esc(n) + '</span> <button class="aptm-btn sm" data-act="upgrade-one" data-name="' + esc(n) + '">' + t('обновить отдельно') + '</button>';
           }).join(' &nbsp; ') + '</div></div>');
       }
       if (d.phasing.length) {
-        extra.push('<div class="aptm-note"><strong>Ждут поэтапной раскатки Ubuntu:</strong> <span class="pk">' + esc(d.phasing.join(', ')) +
-          '</span>. Ubuntu выдаёт эти обновления части серверов за раз, до этого сервера они дойдут сами.</div>');
+        extra.push('<div class="aptm-note">' + t('<strong>Ждут поэтапной раскатки Ubuntu:</strong> <span class="pk">{list}</span>. Ubuntu выдаёт эти обновления части серверов за раз, до этого сервера они дойдут сами.', { list: esc(d.phasing.join(', ')) }) + '</div>');
       }
       if (d.autoremove.length) {
         extra.push(autoremoveNote(d.autoremove));
       }
       $('#aptm-updates-extra').html(extra.join(''));
     }, function () {
-      $('#aptm-updates').html('<div class="aptm-empty">Не удалось получить список обновлений</div>');
+      $('#aptm-updates').html('<div class="aptm-empty">' + t('Не удалось получить список обновлений') + '</div>');
     });
   }
 
   function autoremoveNote(list) {
-    return '<div class="aptm-note warn"><strong>Больше не нужны:</strong> <span class="pk">' + esc(list.join(', ')) +
-      '</span><div style="margin-top:6px"><button class="aptm-btn sm" data-act="autoremove">Удалить ненужные зависимости (autoremove)</button></div></div>';
+    return '<div class="aptm-note warn">' + t('<strong>Больше не нужны:</strong> <span class="pk">{list}</span>', { list: esc(list.join(', ')) }) +
+      '<div style="margin-top:6px"><button class="aptm-btn sm" data-act="autoremove">' + t('Удалить ненужные зависимости (autoremove)') + '</button></div></div>';
   }
 
   function selectedUpdates() {
@@ -427,7 +721,7 @@
   function updateSelectedBtn() {
     var n = selectedUpdates().length;
     $root.find('[data-act="upgrade-selected"]').prop('disabled', n === 0)
-      .text(n ? 'Обновить выбранные (' + n + ')' : 'Обновить выбранные');
+      .text(n ? t('Обновить выбранные ({n})', { n: n }) : t('Обновить выбранные'));
   }
 
   // ---------------------------------------------------------------- подтверждение и запуск
@@ -440,7 +734,7 @@
   function confirmAction(action, packages, opts) {
     opts = opts || {};
     var data = { op: action, packages: JSON.stringify(packages || []), recommends: $('#aptm-recommends').is(':checked') ? 1 : 0 };
-    var load = layer.msg('Считаю, что сделает apt…', { icon: 16, time: 0, shade: 0.2 });
+    var load = layer.msg(t('Считаю, что сделает apt…'), { icon: 16, time: 0, shade: 0.2 });
     api('simulate_action', data).then(function (res) {
       layer.close(load);
       var s = res.data, html = ['<div class="aptm aptm-confirm">'];
@@ -450,54 +744,54 @@
         var changes = s.install.length + s.upgrade.length + s.remove.length + s.purge.length;
         if (s.errors.length) html.push('<div class="aptm-note bad">' + esc(s.errors.join('; ')) + '</div>');
         s.blocks.forEach(function (b) { html.push('<div class="aptm-note bad">' + esc(b) + '</div>'); });
-        if (!changes && !s.errors.length) html.push('<p>apt говорит, что делать нечего: всё уже в нужном состоянии.</p>');
+        if (!changes && !s.errors.length) html.push('<p>' + t('apt говорит, что делать нечего: всё уже в нужном состоянии.') + '</p>');
         if (s.upgrade.length) {
-          html.push('<h4>Обновится: ' + s.upgrade.length + '</h4>' + pkgList(s.upgrade, function (p) {
+          html.push('<h4>' + t('Обновится: {n}', { n: s.upgrade.length }) + '</h4>' + pkgList(s.upgrade, function (p) {
             return esc(p.name) + ' <span class="aptm-muted">' + esc(p.old) + ' → ' + esc(p.new) + '</span>';
           }));
         }
         if (s.install.length) {
-          html.push('<h4>Установится новых: ' + s.install.length + '</h4>' + pkgList(s.install, function (p) {
+          html.push('<h4>' + t('Установится новых: {n}', { n: s.install.length }) + '</h4>' + pkgList(s.install, function (p) {
             return esc(p.name) + ' <span class="aptm-muted">' + esc(p.new) + '</span>';
           }));
         }
         var conf = s.conffiles || {};
         if (s.remove.length) {
-          html.push('<h4 class="bad">Будет удалено: ' + s.remove.length + '</h4>' + pkgList(s.remove, function (p) { return esc(p.name); }));
+          html.push('<h4 class="bad">' + t('Будет удалено: {n}', { n: s.remove.length }) + '</h4>' + pkgList(s.remove, function (p) { return esc(p.name); }));
           var kept = s.remove.filter(function (p) { return conf[p.name]; });
           if (kept.length) {
-            html.push('<p class="aptm-muted">Конфиги останутся на месте (' + kept.map(function (p) {
-              return esc(p.name) + ': ' + conf[p.name].length;
-            }).join(', ') + '). Если поставить пакет снова, он подхватит старые настройки. Удалить их вместе с программой можно кнопкой «удалить с конфигами».</p>');
+            html.push(t('<p class="aptm-muted">Конфиги останутся на месте ({list}). Если поставить пакет снова, он подхватит старые настройки. Удалить их вместе с программой можно кнопкой «удалить с конфигами».</p>', {
+              list: kept.map(function (p) { return esc(p.name) + ': ' + conf[p.name].length; }).join(', ')
+            }));
           }
         }
         if (s.purge.length) {
-          html.push('<h4 class="bad">Будет удалено вместе с конфигами: ' + s.purge.length + '</h4>' + pkgList(s.purge, function (p) { return esc(p.name); }));
+          html.push('<h4 class="bad">' + t('Будет удалено вместе с конфигами: {n}', { n: s.purge.length }) + '</h4>' + pkgList(s.purge, function (p) { return esc(p.name); }));
           var files = [];
           s.purge.forEach(function (p) { (conf[p.name] || []).forEach(function (f) { files.push(f); }); });
           if (files.length) {
-            html.push('<h4 class="bad">Удалятся конфиги: ' + files.length + '</h4>' + pkgList(files, function (f) { return esc(f); }) +
-              '<p class="aptm-muted">Если вы их правили, сохраните копию заранее: восстановить будет нечем.</p>');
+            html.push('<h4 class="bad">' + t('Удалятся конфиги: {n}', { n: files.length }) + '</h4>' + pkgList(files, function (f) { return esc(f); }) +
+              '<p class="aptm-muted">' + t('Если вы их правили, сохраните копию заранее: восстановить будет нечем.') + '</p>');
           }
         }
         if (s.kept_back && s.kept_back.length && action === 'upgrade') {
-          html.push('<p class="aptm-muted">Не обновятся (придержаны): ' + esc(s.kept_back.join(', ')) + '</p>');
+          html.push('<p class="aptm-muted">' + t('Не обновятся (придержаны): {list}', { list: esc(s.kept_back.join(', ')) }) + '</p>');
         }
         if (s.download || s.disk) {
-          html.push('<p class="aptm-muted">' + (s.download ? 'Скачать: ' + esc(s.download) + '. ' : '') +
-            (s.disk ? (s.disk_freed ? 'Освободится: ' : 'Займёт на диске: ') + esc(s.disk) : '') + '</p>');
+          html.push('<p class="aptm-muted">' + (s.download ? t('Скачать: {size}. ', { size: esc(s.download) }) : '') +
+            (s.disk ? (s.disk_freed ? t('Освободится: {size}', { size: esc(s.disk) }) : t('Займёт на диске: {size}', { size: esc(s.disk) })) : '') + '</p>');
         }
         if (!changes || s.blocks.length || s.errors.length) {
           html.push('</div>');
-          layer.open({ type: 1, title: esc(s.title), area: '560px', closeBtn: 2, shadeClose: true, content: html.join(''), btn: ['Закрыть'] });
+          layer.open({ type: 1, title: esc(s.title), area: '560px', closeBtn: 2, shadeClose: true, content: html.join(''), btn: [t('Закрыть')] });
           return;
         }
-        html.push('<p class="aptm-muted" style="margin-top:12px">Изменённые вами конфиги apt не тронет: новые версии ляжут рядом как .dpkg-dist.</p>');
+        html.push('<p class="aptm-muted" style="margin-top:12px">' + t('Изменённые вами конфиги apt не тронет: новые версии ляжут рядом как .dpkg-dist.') + '</p>');
       }
       html.push('</div>');
       layer.open({
         type: 1, title: esc(s.title), area: '560px', closeBtn: 2, shadeClose: false,
-        content: html.join(''), btn: ['Выполнить', 'Отмена'],
+        content: html.join(''), btn: [t('Выполнить'), t('Отмена')],
         yes: function (idx) {
           layer.close(idx);
           startAction(action, packages);
@@ -537,8 +831,8 @@
       if (d.text) { log.appendChild(document.createTextNode(d.text)); if (atBottom || state.offset === 0) log.scrollTop = log.scrollHeight; }
       state.offset = d.offset;
       $('#aptm-job-title').text(job.title + (job.packages.length ? ': ' + job.packages.join(' ') : ''));
-      var tags = { running: '<span class="aptm-tag hold">выполняется</span>', done: '<span class="aptm-tag ok">готово</span>',
-        failed: '<span class="aptm-tag sec">ошибка, код ' + esc(job.exit_code) + '</span>', lost: '<span class="aptm-tag sec">прервана</span>' };
+      var tags = { running: '<span class="aptm-tag hold">' + t('выполняется') + '</span>', done: '<span class="aptm-tag ok">' + t('готово') + '</span>',
+        failed: '<span class="aptm-tag sec">' + t('ошибка, код {code}', { code: esc(job.exit_code) }) + '</span>', lost: '<span class="aptm-tag sec">' + t('прервана') + '</span>' };
       $('#aptm-job-state').html(tags[job.status] || '');
       if (job.status === 'running') {
         state.timer = setTimeout(pollJob, 1000);
@@ -575,9 +869,9 @@
       html.push(servicesBlock());
     }
     if (results.kernel_reboot || results.reboot) {
-      html.push('<div class="aptm-note warn"><strong>Нужна перезагрузка</strong>' +
-        (results.reboot && results.reboot.packages.length ? ' из-за: <span class="pk">' + esc(results.reboot.packages.join(', ')) + '</span>' : '') +
-        '. Перезагрузите сервер, когда будет удобно.</div>');
+      html.push('<div class="aptm-note warn">' + (results.reboot && results.reboot.packages.length
+        ? t('<strong>Нужна перезагрузка</strong> из-за: <span class="pk">{list}</span>. Перезагрузите сервер, когда будет удобно.', { list: esc(results.reboot.packages.join(', ')) })
+        : t('<strong>Нужна перезагрузка</strong>. Перезагрузите сервер, когда будет удобно.')) + '</div>');
     }
     $('#aptm-job-results').html(html.join(''));
   }
@@ -591,21 +885,21 @@
 
   function svcRow(s, deferred) {
     var sv = state.svc, at = sv.restarted[s], fail = sv.failed[s];
-    var st = at ? '<span class="aptm-tag ok">перезапущена в ' + hhmm(at) + '</span>'
+    var st = at ? '<span class="aptm-tag ok">' + t('перезапущена в {time}', { time: hhmm(at) }) + '</span>'
       : fail ? '<span class="aptm-tag sec">' + esc(fail) + '</span>' : '';
     return '<tr data-svc-row="' + esc(s) + '"><td><span class="pk">' + esc(s) + '</span>' +
-      (deferred ? '<span class="aptm-tag hold" title="needrestart не перезапускает эту службу сам: это может оборвать сеанс, контейнеры или сеть">лучше перезагрузить сервер</span>' : '') +
+      (deferred ? '<span class="aptm-tag hold" title="' + t('needrestart не перезапускает эту службу сам: это может оборвать сеанс, контейнеры или сеть') + '">' + t('лучше перезагрузить сервер') + '</span>' : '') +
       '</td><td class="aptm-svc-state aptm-muted">' + st + '</td>' +
       '<td class="act"><button class="aptm-btn sm" data-act="restart" data-svc="' + esc(s) + '"' +
-      (deferred ? ' data-deferred="1"' : '') + (at ? ' disabled' : '') + '>перезапустить</button></td></tr>';
+      (deferred ? ' data-deferred="1"' : '') + (at ? ' disabled' : '') + '>' + t('перезапустить') + '</button></td></tr>';
   }
 
   function servicesBlock() {
     var sv = state.svc, known = sv.deferred !== null, deferred = sv.deferred || [];
     var html = ['<div class="aptm-note warn" id="aptm-svc-block">'];
     var done = sv.services.filter(function (s) { return sv.restarted[s]; }).length;
-    html.push('<div class="aptm-bar" style="margin:0 0 8px"><span><strong>Службы работают со старыми библиотеками:</strong> ' +
-      sv.services.length + (done ? ', перезапущено ' + done : '') + '</span><span class="grow"></span>');
+    html.push('<div class="aptm-bar" style="margin:0 0 8px"><span><strong>' + t('Службы работают со старыми библиотеками:') + '</strong> ' +
+      (done ? t('{n}, перезапущено {done}', { n: sv.services.length, done: done }) : sv.services.length) + '</span><span class="grow"></span>');
     if (!known) {
       // бэкенд не сообщил, какие службы опасны: только по одной, «все» не предлагаем
       html.push('</div><div class="aptm-scroll"><table class="aptm-table"><tbody>' +
@@ -615,15 +909,15 @@
     var safe = sv.services.filter(function (s) { return deferred.indexOf(s) === -1; });
     var pending = safe.filter(function (s) { return !sv.restarted[s]; });
     if (pending.length) {
-      html.push('<button class="aptm-btn main sm" data-act="restart-all">Перезапустить все (' + pending.length + ')</button>');
+      html.push('<button class="aptm-btn main sm" data-act="restart-all">' + t('Перезапустить все ({n})', { n: pending.length }) + '</button>');
     } else if (safe.length) {
-      html.push('<button class="aptm-btn sm" disabled>Все перезапущены</button>');
+      html.push('<button class="aptm-btn sm" disabled>' + t('Все перезапущены') + '</button>');
     }
     html.push('</div>');
     if (deferred.length) {
-      html.push('<div class="aptm-muted" style="margin-bottom:8px">«Перезапустить все» не трогает ' + deferred.length + ' ' +
-        plural(deferred.length, 'службу', 'службы', 'служб') + ': needrestart сам их не перезапускает, потому что это может оборвать сеанс, остановить контейнеры или сеть. ' +
-        'Их надёжнее обновить перезагрузкой сервера.</div>');
+      html.push('<div class="aptm-muted" style="margin-bottom:8px">' + t('«Перезапустить все» не трогает {n} {svc}: needrestart сам их не перезапускает, потому что это может оборвать сеанс, остановить контейнеры или сеть. Их надёжнее обновить перезагрузкой сервера.', {
+        n: deferred.length, svc: plural(deferred.length, 'службу', 'службы', 'служб')
+      }) + '</div>');
     }
     html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' +
       safe.map(function (s) { return svcRow(s, false); }).join('') +
@@ -638,12 +932,12 @@
     var sv = state.svc;
     var $rows = $root.find('[data-svc-row]').filter(function () { return services.indexOf($(this).attr('data-svc-row')) !== -1; });
     $root.find('#aptm-svc-block button').prop('disabled', true);
-    $rows.find('.aptm-svc-state').text('перезапускаю…');
+    $rows.find('.aptm-svc-state').text(t('перезапускаю…'));
     api('restart_services', { id: sv.jobId, services: JSON.stringify(services) }).then(function (res) {
       var now = Math.floor(Date.now() / 1000), bad = 0;
       services.forEach(function (s) {
         if (res.data[s] === 'ok') { sv.restarted[s] = now; delete sv.failed[s]; }
-        else { sv.failed[s] = res.data[s] || 'ошибка'; bad++; }
+        else { sv.failed[s] = res.data[s] || t('ошибка'); bad++; }
       });
       if (state.svc === sv) renderServices();
       layer.msg(esc(res.msg), { icon: bad ? 2 : 1, time: bad ? 6000 : 2500 });
@@ -652,15 +946,15 @@
 
   function loadHistory() {
     return api('job_list').then(function (res) {
-      if (!res.data.length) { $('#aptm-history').html('<div class="aptm-empty">Пока пусто</div>'); return; }
-      var names = { done: '<span class="aptm-tag ok">готово</span>', running: '<span class="aptm-tag hold">выполняется</span>',
-        failed: '<span class="aptm-tag sec">ошибка</span>', lost: '<span class="aptm-tag sec">прервана</span>' };
-      $('#aptm-history').html('<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>Когда</th><th>Что</th><th>Статус</th><th></th></tr></thead><tbody>' +
+      if (!res.data.length) { $('#aptm-history').html('<div class="aptm-empty">' + t('Пока пусто') + '</div>'); return; }
+      var names = { done: '<span class="aptm-tag ok">' + t('готово') + '</span>', running: '<span class="aptm-tag hold">' + t('выполняется') + '</span>',
+        failed: '<span class="aptm-tag sec">' + t('ошибка') + '</span>', lost: '<span class="aptm-tag sec">' + t('прервана') + '</span>' };
+      $('#aptm-history').html('<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>' + t('Когда') + '</th><th>' + t('Что') + '</th><th>' + t('Статус') + '</th><th></th></tr></thead><tbody>' +
         res.data.map(function (j) {
           return '<tr><td class="aptm-muted" style="white-space:nowrap">' + fmtTime(j.started) + '</td>' +
             '<td>' + esc(j.title) + (j.packages.length ? ' <span class="aptm-muted">' + esc(j.packages.join(' ')) + '</span>' : '') + '</td>' +
             '<td>' + (names[j.status] || esc(j.status)) + '</td>' +
-            '<td class="act"><button class="aptm-btn sm" data-act="open-job" data-id="' + esc(j.id) + '">лог</button></td></tr>';
+            '<td class="act"><button class="aptm-btn sm" data-act="open-job" data-id="' + esc(j.id) + '">' + t('лог') + '</button></td></tr>';
         }).join('') + '</tbody></table></div>');
     });
   }
@@ -670,30 +964,30 @@
   function pkgActions(p) {
     var b = [];
     if (p.config_only) {
-      return '<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="apt-get purge: убрать конфиги и служебные файлы удалённого пакета">вычистить следы</button>';
+      return '<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="' + t('apt-get purge: убрать конфиги и служебные файлы удалённого пакета') + '">' + t('вычистить следы') + '</button>';
     }
     if (p.broken) {
-      return '<button class="aptm-btn sm" data-act="dpkg-repair" title="Установка пакета не доделана">починить dpkg</button>';
+      return '<button class="aptm-btn sm" data-act="dpkg-repair" title="' + t('Установка пакета не доделана') + '">' + t('починить dpkg') + '</button>';
     }
     if (!p.installed) {
       if (p.candidate) {
         b.push(p.panel_conflict
-          ? '<button class="aptm-btn sm" disabled title="Конфликтует с программами aaPanel">установить</button>'
-          : '<button class="aptm-btn sm" data-act="install" data-name="' + esc(p.name) + '">установить</button>');
+          ? '<button class="aptm-btn sm" disabled title="' + t('Конфликтует с программами aaPanel') + '">' + t('установить') + '</button>'
+          : '<button class="aptm-btn sm" data-act="install" data-name="' + esc(p.name) + '">' + t('установить') + '</button>');
       }
       return b.join('');
     }
     if (p.candidate && p.candidate !== p.installed && !p.held) {
-      b.push('<button class="aptm-btn sm" data-act="upgrade-one" data-name="' + esc(p.name) + '">обновить</button>');
+      b.push('<button class="aptm-btn sm" data-act="upgrade-one" data-name="' + esc(p.name) + '">' + t('обновить') + '</button>');
     }
     b.push(p.held
-      ? '<button class="aptm-btn sm" data-act="unhold" data-name="' + esc(p.name) + '">разморозить</button>'
-      : '<button class="aptm-btn sm" data-act="hold" data-name="' + esc(p.name) + '" title="apt-mark hold: не обновлять этот пакет">заморозить</button>');
+      ? '<button class="aptm-btn sm" data-act="unhold" data-name="' + esc(p.name) + '">' + t('разморозить') + '</button>'
+      : '<button class="aptm-btn sm" data-act="hold" data-name="' + esc(p.name) + '" title="' + t('apt-mark hold: не обновлять этот пакет') + '">' + t('заморозить') + '</button>');
     b.push('<button class="aptm-btn sm danger" data-act="remove" data-name="' + esc(p.name) + '"' +
-      (p.has_conffiles ? ' title="Программа удалится, её конфиги в /etc останутся"' : '') + '>удалить</button>');
+      (p.has_conffiles ? ' title="' + t('Программа удалится, её конфиги в /etc останутся') + '"' : '') + '>' + t('удалить') + '</button>');
     // у пакета без конфигов purge делает то же самое, что remove, вторая кнопка только путает
     if (p.has_conffiles) {
-      b.push('<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="apt-get purge: удалить и программу, и её конфиги">удалить с конфигами</button>');
+      b.push('<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="' + t('apt-get purge: удалить и программу, и её конфиги') + '">' + t('удалить с конфигами') + '</button>');
     }
     return b.join('');
   }
@@ -701,9 +995,9 @@
   function pkgRow(p, withDesc) {
     var ver = p.installed
       ? esc(p.installed) + (p.candidate && p.candidate !== p.installed ? ' <span class="aptm-muted">→ ' + esc(p.candidate) + '</span>' : '')
-      : '<span class="aptm-muted">не установлен' + (p.candidate ? ', есть ' + esc(p.candidate) : '') + '</span>';
-    var tags = (p.held ? '<span class="aptm-tag hold">заморожен</span>' : '') +
-      (p.panel_conflict && !p.installed ? '<span class="aptm-tag muted" title="Такие программы ставятся через магазин aaPanel">через aaPanel</span>' : '');
+      : '<span class="aptm-muted">' + (p.candidate ? t('не установлен, есть {v}', { v: esc(p.candidate) }) : t('не установлен')) + '</span>';
+    var tags = (p.held ? '<span class="aptm-tag hold">' + t('заморожен') + '</span>' : '') +
+      (p.panel_conflict && !p.installed ? '<span class="aptm-tag muted" title="' + t('Такие программы ставятся через магазин aaPanel') + '">' + t('через aaPanel') + '</span>' : '');
     return '<tr><td><span class="aptm-name" data-act="info" data-name="' + esc(p.name) + '">' + esc(p.name) + '</span>' + tags +
       (withDesc ? '<div class="aptm-muted">' + esc(p.desc) + '</div>' : '') + '</td>' +
       '<td class="ver">' + ver + '</td><td class="act">' + pkgActions(p) + '</td></tr>';
@@ -711,22 +1005,24 @@
 
   function search() {
     var q = $.trim($('#aptm-q').val());
-    if (q.length < 2) { layer.msg('Введите хотя бы 2 символа'); return; }
-    $('#aptm-search').html('<div class="aptm-empty">Ищу…</div>');
+    if (q.length < 2) { layer.msg(t('Введите хотя бы 2 символа')); return; }
+    $('#aptm-search').html('<div class="aptm-empty">' + t('Ищу…') + '</div>');
     api('search', { q: q, names_only: $('#aptm-names-only').is(':checked') ? 1 : 0 }).then(function (res) {
       var items = res.data.items, total = res.data.total;
-      if (!items.length) { $('#aptm-search').html('<div class="aptm-empty">Ничего не нашлось' + ($('#aptm-names-only').is(':checked') ? '. Попробуйте снять галку «только в именах».' : '') + '</div>'); return; }
-      $('#aptm-search').html('<div class="aptm-muted" style="margin-bottom:6px">Найдено ' + total + ' ' + plural(total, 'пакет', 'пакета', 'пакетов') +
-        (total > items.length ? ', показаны первые ' + items.length + ': точные совпадения и начинающиеся с запроса идут сверху' : '') + '</div>' +
-        '<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>Пакет</th><th>Версия</th><th></th></tr></thead><tbody>' +
+      if (!items.length) { $('#aptm-search').html('<div class="aptm-empty">' + ($('#aptm-names-only').is(':checked') ? t('Ничего не нашлось. Попробуйте снять галку «только в именах».') : t('Ничего не нашлось')) + '</div>'); return; }
+      var found = { n: total, pkgs: plural(total, 'пакет', 'пакета', 'пакетов'), shown: items.length };
+      $('#aptm-search').html('<div class="aptm-muted" style="margin-bottom:6px">' + (total > items.length
+          ? t('Найдено {n} {pkgs}, показаны первые {shown}: точные совпадения и начинающиеся с запроса идут сверху', found)
+          : t('Найдено {n} {pkgs}', found)) + '</div>' +
+        '<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>' + t('Пакет') + '</th><th>' + t('Версия') + '</th><th></th></tr></thead><tbody>' +
         items.map(function (p) { return pkgRow(p, true); }).join('') + '</tbody></table></div>');
-    }, function () { $('#aptm-search').html('<div class="aptm-empty">Поиск не удался</div>'); });
+    }, function () { $('#aptm-search').html('<div class="aptm-empty">' + t('Поиск не удался') + '</div>'); });
   }
 
   function fmtSize(kb) {
     if (!kb) return '';
-    if (kb < 1024) return kb + ' КБ';
-    return (Math.round(kb / 102.4) / 10) + ' МБ';
+    if (kb < 1024) return t('{n} КБ', { n: kb });
+    return t('{n} МБ', { n: Math.round(kb / 102.4) / 10 });
   }
 
   function showMode(mode) {
@@ -736,13 +1032,13 @@
   }
 
   function loadInstalled() {
-    $('#aptm-installed').html('<div class="aptm-empty">Читаю список пакетов…</div>');
+    $('#aptm-installed').html('<div class="aptm-empty">' + t('Читаю список пакетов…') + '</div>');
     return api('installed_list').then(function (res) {
       state.installed = res.data;
       var n = res.data.filter(function (p) { return p.installed; }).length;
       $('#aptm-inst-cnt').text('(' + n + ')');
       renderInstalled();
-    }, function () { $('#aptm-installed').html('<div class="aptm-empty">Не удалось получить список</div>'); });
+    }, function () { $('#aptm-installed').html('<div class="aptm-empty">' + t('Не удалось получить список') + '</div>'); });
   }
 
   function renderInstalled() {
@@ -765,32 +1061,32 @@
       ? function (a, b) { return b.size_kb - a.size_kb; }
       : function (a, b) { return a.name < b.name ? -1 : 1; });
     var total = list.reduce(function (s, p) { return s + (p.config_only ? 0 : p.size_kb); }, 0);
-    var head = '<div class="aptm-muted" style="margin-bottom:6px">' + list.length + ' ' + plural(list.length, 'пакет', 'пакета', 'пакетов') +
-      (total ? ', ' + fmtSize(total) + ' на диске' : '') +
-      (list.length > INSTALLED_LIMIT ? '. Показаны первые ' + INSTALLED_LIMIT + ', уточните фильтр' : '') + '</div>';
+    var head = '<div class="aptm-muted" style="margin-bottom:6px">' + t('{n} {pkgs}', { n: list.length, pkgs: plural(list.length, 'пакет', 'пакета', 'пакетов') }) +
+      (total ? t(', {size} на диске', { size: fmtSize(total) }) : '') +
+      (list.length > INSTALLED_LIMIT ? t('. Показаны первые {n}, уточните фильтр', { n: INSTALLED_LIMIT }) : '') + '</div>';
     if (kind === 'config' && list.length) {
-      head = '<div class="aptm-note warn" style="margin:0 0 10px">Эти пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge (у старых ядер это остатки модулей). Обычно их можно смело вычистить.' +
-        '<div style="margin-top:6px"><button class="aptm-btn sm danger" data-act="purge-config-all">Вычистить все остатки (' + Math.min(list.length, 200) + ')</button></div></div>';
+      head = '<div class="aptm-note warn" style="margin:0 0 10px">' + t('Эти пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge (у старых ядер это остатки модулей). Обычно их можно смело вычистить.') +
+        '<div style="margin-top:6px"><button class="aptm-btn sm danger" data-act="purge-config-all">' + t('Вычистить все остатки ({n})', { n: Math.min(list.length, 200) }) + '</button></div></div>';
     }
-    if (!list.length) { $('#aptm-installed').html('<div class="aptm-empty">Ничего не подходит под фильтр</div>'); return; }
+    if (!list.length) { $('#aptm-installed').html('<div class="aptm-empty">' + t('Ничего не подходит под фильтр') + '</div>'); return; }
     var rows = list.slice(0, INSTALLED_LIMIT).map(function (p) {
-      var ver = p.config_only ? '<span class="aptm-muted">удалён' + (p.conffiles ? ', осталось конфигов: ' + p.conffiles : ', остались служебные файлы') + '</span>'
-        : p.broken ? '<span class="aptm-tag sec">не доустановлен</span>'
+      var ver = p.config_only ? '<span class="aptm-muted">' + (p.conffiles ? t('удалён, осталось конфигов: {n}', { n: p.conffiles }) : t('удалён, остались служебные файлы')) + '</span>'
+        : p.broken ? '<span class="aptm-tag sec">' + t('не доустановлен') + '</span>'
         : esc(p.installed) + (p.candidate && p.candidate !== p.installed ? ' <span class="aptm-muted">→ ' + esc(p.candidate) + '</span>' : '');
-      var tags = (p.held ? '<span class="aptm-tag hold">заморожен</span>' : '') +
-        (p.installed && !p.manual ? '<span class="aptm-tag muted" title="Поставлен как зависимость другого пакета">зависимость</span>' : '');
+      var tags = (p.held ? '<span class="aptm-tag hold">' + t('заморожен') + '</span>' : '') +
+        (p.installed && !p.manual ? '<span class="aptm-tag muted" title="' + t('Поставлен как зависимость другого пакета') + '">' + t('зависимость') + '</span>' : '');
       return '<tr><td><span class="aptm-name" data-act="info" data-name="' + esc(p.name) + '">' + esc(p.name) + '</span>' + tags +
         '<div class="aptm-muted">' + esc(p.desc) + '</div></td>' +
         '<td class="ver">' + ver + '</td><td class="aptm-muted" style="white-space:nowrap">' + fmtSize(p.config_only ? 0 : p.size_kb) + '</td>' +
         '<td class="act">' + pkgActions(p) + '</td></tr>';
     }).join('');
     $('#aptm-installed').html(head + '<div class="aptm-scroll"><table class="aptm-table"><thead><tr>' +
-      '<th>Пакет</th><th>Версия</th><th>Размер</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>');
+      '<th>' + t('Пакет') + '</th><th>' + t('Версия') + '</th><th>' + t('Размер') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>');
   }
 
   function loadHeld() {
     return api('held_list').then(function (res) {
-      if (!res.data.length) { $('#aptm-held').html('<div class="aptm-muted">Нет</div>'); return; }
+      if (!res.data.length) { $('#aptm-held').html('<div class="aptm-muted">' + t('Нет') + '</div>'); return; }
       $('#aptm-held').html('<table class="aptm-table"><tbody>' + res.data.map(function (p) { return pkgRow(p, false); }).join('') + '</tbody></table>');
     });
   }
@@ -800,9 +1096,9 @@
       var p = res.data;
       var desc = esc(p.description).replace(/\n/g, '<br>');
       var rows = [
-        ['Установлен', p.installed || 'нет'], ['Доступна', p.candidate || '—'], ['Раздел', p.Section],
-        ['Размер', p['Installed-Size'] ? Math.round(p['Installed-Size'] / 1024 * 10) / 10 + ' МБ' : ''],
-        ['Зависит от', p.Depends], ['Рекомендует', p.Recommends], ['Сайт', p.Homepage]
+        [t('Установлен'), p.installed || t('нет')], [t('Доступна'), p.candidate || '—'], [t('Раздел'), p.Section],
+        [t('Размер'), p['Installed-Size'] ? t('{n} МБ', { n: Math.round(p['Installed-Size'] / 1024 * 10) / 10 }) : ''],
+        [t('Зависит от'), p.Depends], [t('Рекомендует'), p.Recommends], [t('Сайт'), p.Homepage]
       ].filter(function (r) { return r[1]; });
       layer.open({
         type: 1, title: esc(p.name), area: '620px', closeBtn: 2, shadeClose: true,
@@ -814,7 +1110,7 @@
 
   function mark(what, name) {
     api(what, { packages: JSON.stringify([name]) }).then(function (res) {
-      layer.msg(what === 'hold' ? name + ' заморожен' : name + ' разморожен', { icon: 1 });
+      layer.msg(what === 'hold' ? t('{name} заморожен', { name: name }) : t('{name} разморожен', { name: name }), { icon: 1 });
       loadHeld();
       if ($.trim($('#aptm-q').val()).length >= 2) search();
       if (state.installed) {
@@ -831,20 +1127,22 @@
     return api('auto_status').then(function (res) {
       var d = res.data, p = d.periodic, html = [];
       if (!d.installed) {
-        $('#aptm-auto').html('<div class="aptm-note">unattended-upgrades не установлен: обновления безопасности ставятся только вручную.</div>');
+        $('#aptm-auto').html('<div class="aptm-note">' + t('unattended-upgrades не установлен: обновления безопасности ставятся только вручную.') + '</div>');
         return;
       }
       var on = d.enabled === 'enabled' && d.active === 'active' && p['Unattended-Upgrade'] === '1';
       html.push('<div class="aptm-note' + (on ? '' : ' warn') + '">' + (on
-        ? 'unattended-upgrades работает: ' + (p['Update-Package-Lists'] === '1' ? 'каждый день обновляет списки пакетов и ' : '') + 'сам ставит обновления безопасности.'
-        : 'unattended-upgrades установлен, но выключен: обновления безопасности сами не ставятся.') + '</div>');
+        ? (p['Update-Package-Lists'] === '1'
+          ? t('unattended-upgrades работает: каждый день обновляет списки пакетов и сам ставит обновления безопасности.')
+          : t('unattended-upgrades работает: сам ставит обновления безопасности.'))
+        : t('unattended-upgrades установлен, но выключен: обновления безопасности сами не ставятся.')) + '</div>');
       html.push('<div class="aptm-kv" style="margin:12px 0">' +
-        '<span class="k">Служба</span><span>' + esc(d.enabled) + ', ' + esc(d.active) + '</span>' +
+        '<span class="k">' + t('Служба') + '</span><span>' + esc(d.enabled) + ', ' + esc(d.active) + '</span>' +
         Object.keys(p).map(function (k) { return '<span class="k">' + esc(k) + '</span><span>' + esc(p[k]) + '</span>'; }).join('') + '</div>');
       html.push(restartBlock(d.needrestart));
       html.push(kernelBlock(d.kernel));
-      html.push('<div class="aptm-section"><h4>Журнал unattended-upgrades</h4>');
-      html.push('<pre class="aptm-log" style="height:240px">' + esc(d.log || 'Журнал пуст') + '</pre></div>');
+      html.push('<div class="aptm-section"><h4>' + t('Журнал unattended-upgrades') + '</h4>');
+      html.push('<pre class="aptm-log" style="height:240px">' + esc(d.log || t('Журнал пуст')) + '</pre></div>');
       $('#aptm-auto').html(html.join(''));
       var pre = $('#aptm-auto pre')[0];
       if (pre) pre.scrollTop = pre.scrollHeight;
@@ -853,23 +1151,23 @@
 
   function restartBlock(nr) {
     if (!nr) return '';
-    var html = ['<div class="aptm-section"><h4>Перезапуск служб после обновлений</h4>'];
+    var html = ['<div class="aptm-section"><h4>' + t('Перезапуск служб после обновлений') + '</h4>'];
     if (!nr.installed) {
-      html.push('<div class="aptm-note">needrestart не установлен, поэтому после обновлений никто не проверяет, какие службы ещё работают со старыми библиотеками. ' +
-        '<button class="aptm-btn sm" data-act="install" data-name="needrestart">установить needrestart</button></div></div>');
+      html.push('<div class="aptm-note">' + t('needrestart не установлен, поэтому после обновлений никто не проверяет, какие службы ещё работают со старыми библиотеками.') + ' ' +
+        '<button class="aptm-btn sm" data-act="install" data-name="needrestart">' + t('установить needrestart') + '</button></div></div>');
       return html.join('');
     }
     var auto = nr.mode === 'a';
     html.push('<label class="aptm-switch"><input type="checkbox" id="aptm-nr-auto"' + (auto ? ' checked' : '') + (nr.overridden ? ' disabled' : '') + '>' +
-      '<span class="track"></span><span><strong>Перезапускать службы автоматически</strong><br>' +
+      '<span class="track"></span><span><strong>' + t('Перезапускать службы автоматически') + '</strong><br>' +
       '<span class="aptm-muted">' + (auto
-        ? 'Сейчас: после каждого обновления, в том числе ночного от unattended-upgrades, needrestart сам перезапускает службы со старыми библиотеками (MySQL, PHP-FPM, nginx, ssh…). Исправления безопасности начинают действовать сразу, ценой пары секунд недоступности службы. Подходит для серверов, где короткий перезапуск не страшен.'
+        ? t('Сейчас: после каждого обновления, в том числе ночного от unattended-upgrades, needrestart сам перезапускает службы со старыми библиотеками (MySQL, PHP-FPM, nginx, ssh…). Исправления безопасности начинают действовать сразу, ценой пары секунд недоступности службы. Подходит для серверов, где короткий перезапуск не страшен.')
         : nr.mode === 'l'
-          ? 'Сейчас: службы не трогаются, их список виден после задачи в плагине, перезапуск вручную. Подходит для прода, где перезапуск надо планировать. Пока службу не перезапустили, она работает со старой, возможно уязвимой библиотекой.'
-          : 'Сейчас needrestart спрашивает в терминале (режим «i»). При ночных обновлениях спросить некого, поэтому он только пишет список.') +
+          ? t('Сейчас: службы не трогаются, их список виден после задачи в плагине, перезапуск вручную. Подходит для прода, где перезапуск надо планировать. Пока службу не перезапустили, она работает со старой, возможно уязвимой библиотекой.')
+          : t('Сейчас needrestart спрашивает в терминале (режим «i»). При ночных обновлениях спросить некого, поэтому он только пишет список.')) +
       '</span></span></label>');
     if (nr.overridden) {
-      html.push('<div class="aptm-note warn">Режим задан в <span class="pk">' + esc(nr.source) + '</span>: этот файл читается после файла плагина, поэтому тумблер его не перебьёт. Уберите строку <span class="pk">$nrconf{restart}</span> оттуда, если хотите управлять отсюда.</div>');
+      html.push('<div class="aptm-note warn">' + t('Режим задан в <span class="pk">{src}</span>: этот файл читается после файла плагина, поэтому тумблер его не перебьёт. Уберите строку <span class="pk">$nrconf{restart}</span> оттуда, если хотите управлять отсюда.', { src: esc(nr.source) }) + '</div>');
     }
     html.push('</div>');
     return html.join('');
@@ -877,35 +1175,35 @@
 
   function kernelBlock(k) {
     if (!k) return '';
-    var html = ['<div class="aptm-section"><h4>Ядро и Livepatch</h4>'];
+    var html = ['<div class="aptm-section"><h4>' + t('Ядро и Livepatch') + '</h4>'];
     var lp = k.livepatch, pro = k.pro;
     var states = {
-      'applied': 'патчи применены', 'nothing-to-apply': 'патчей для этого ядра пока нет, всё актуально',
-      'applying': 'применяет патчи', 'apply-failed': 'не смог применить патч', 'unapplied': 'патчи не применены',
-      'kernel-upgrade-required': 'ядро больше не поддерживается, нужна перезагрузка в новое ядро'
+      'applied': t('патчи применены'), 'nothing-to-apply': t('патчей для этого ядра пока нет, всё актуально'),
+      'applying': t('применяет патчи'), 'apply-failed': t('не смог применить патч'), 'unapplied': t('патчи не применены'),
+      'kernel-upgrade-required': t('ядро больше не поддерживается, нужна перезагрузка в новое ядро')
     };
-    var rows = [['Работающее ядро', k.running]];
+    var rows = [[t('Работающее ядро'), k.running]];
     if (lp) {
       var bad = lp.state === 'apply-failed' || lp.state === 'kernel-upgrade-required' || lp.supported !== 'supported';
       html.push('<div class="aptm-note' + (bad ? ' warn' : '') + '">' +
-        'Livepatch ставит исправления безопасности прямо в работающее ядро, без перезагрузки. ' +
-        'Сейчас: ' + esc(states[lp.state] || lp.state) + '.' +
-        (lp.upgrade_required ? ' Без перезагрузки в новое ядро сервер может жить до ' + esc(lp.upgrade_required) + '.' : '') + '</div>');
-      rows.push(['Поддержка ядра', lp.supported === 'supported' ? 'поддерживается' : lp.supported]);
-      if (lp.version) rows.push(['Версия патча', lp.version]);
-      if (lp.cves) rows.push(['Закрыто CVE', String(lp.cves)]);
-      if (lp.last_check) rows.push(['Последняя проверка', lp.last_check.replace('T', ' ').replace('Z', ' UTC')]);
+        t('Livepatch ставит исправления безопасности прямо в работающее ядро, без перезагрузки.') + ' ' +
+        t('Сейчас: {state}.', { state: esc(states[lp.state] || lp.state) }) +
+        (lp.upgrade_required ? ' ' + t('Без перезагрузки в новое ядро сервер может жить до {date}.', { date: esc(lp.upgrade_required) }) : '') + '</div>');
+      rows.push([t('Поддержка ядра'), lp.supported === 'supported' ? t('поддерживается') : lp.supported]);
+      if (lp.version) rows.push([t('Версия патча'), lp.version]);
+      if (lp.cves) rows.push([t('Закрыто CVE'), String(lp.cves)]);
+      if (lp.last_check) rows.push([t('Последняя проверка'), lp.last_check.replace('T', ' ').replace('Z', ' UTC')]);
     } else if (pro && pro.attached) {
-      html.push('<div class="aptm-note">Ubuntu Pro подключён, но Livepatch не включён. Включить можно командой <span class="pk">pro enable livepatch</span>: в бесплатной персональной подписке это до 5 машин.</div>');
+      html.push('<div class="aptm-note">' + t('Ubuntu Pro подключён, но Livepatch не включён. Включить можно командой <span class="pk">pro enable livepatch</span>: в бесплатной персональной подписке это до 5 машин.') + '</div>');
     } else {
-      html.push('<div class="aptm-note">Livepatch не настроен. Он входит в Ubuntu Pro, а бесплатная персональная подписка покрывает до 5 машин: ubuntu.com/pro, затем <span class="pk">pro attach</span> и <span class="pk">pro enable livepatch</span>.</div>');
+      html.push('<div class="aptm-note">' + t('Livepatch не настроен. Он входит в Ubuntu Pro, а бесплатная персональная подписка покрывает до 5 машин: ubuntu.com/pro, затем <span class="pk">pro attach</span> и <span class="pk">pro enable livepatch</span>.') + '</div>');
     }
     if (pro) {
       if (pro.contract) rows.push(['Ubuntu Pro', pro.contract]);
       var on = Object.keys(pro.services).filter(function (s) { return pro.services[s] === 'enabled'; });
-      if (on.length) rows.push(['Включено в Pro', on.join(', ')]);
+      if (on.length) rows.push([t('Включено в Pro'), on.join(', ')]);
     }
-    if (k.reboot) rows.push(['Перезагрузка', 'нужна' + (k.reboot.packages.length ? ': ' + k.reboot.packages.join(', ') : '')]);
+    if (k.reboot) rows.push([t('Перезагрузка'), t('нужна') + (k.reboot.packages.length ? ': ' + k.reboot.packages.join(', ') : '')]);
     html.push('<div class="aptm-kv" style="margin-top:10px">' + rows.map(function (r) {
       return '<span class="k">' + esc(r[0]) + '</span><span>' + esc(r[1]) + '</span>';
     }).join('') + '</div></div>');
@@ -917,9 +1215,9 @@
   var CACHE_BADGE_BYTES = 100 * 1024 * 1024;
 
   function fmtBytes(b) {
-    if (b < 1024 * 1024) return Math.round(b / 1024) + ' КБ';
-    if (b < 1024 * 1024 * 1024) return (Math.round(b / 1024 / 102.4) / 10) + ' МБ';
-    return (Math.round(b / 1024 / 1024 / 102.4) / 10) + ' ГБ';
+    if (b < 1024 * 1024) return t('{n} КБ', { n: Math.round(b / 1024) });
+    if (b < 1024 * 1024 * 1024) return t('{n} МБ', { n: Math.round(b / 1024 / 102.4) / 10 });
+    return t('{n} ГБ', { n: Math.round(b / 1024 / 1024 / 102.4) / 10 });
   }
 
   function loadCleanup() {
@@ -941,108 +1239,110 @@
     var d = state.cleanup, html = [];
     if (!d) return;
     var autoKb = d.autoremove.reduce(function (s, p) { return s + p.size_kb; }, 0);
-    html.push(cleanCard('Ненужные зависимости' + (d.autoremove.length ? ': ' + d.autoremove.length : ''),
+    html.push(cleanCard(t('Ненужные зависимости') + (d.autoremove.length ? ': ' + d.autoremove.length : ''),
       d.autoremove.length
-        ? 'Их ставили как зависимости других пакетов, а теперь они никому не нужны. Освободится около ' + fmtSize(autoKb) + '. Перед удалением будет видно, что именно уйдёт.'
-        : 'Всё чисто: ненужных зависимостей нет.',
+        ? t('Их ставили как зависимости других пакетов, а теперь они никому не нужны. Освободится около {size}. Перед удалением будет видно, что именно уйдёт.', { size: fmtSize(autoKb) })
+        : t('Всё чисто: ненужных зависимостей нет.'),
       d.autoremove.length ? '<div class="pk" style="margin-top:6px">' + esc(d.autoremove.map(function (p) { return p.name; }).join(', ')) + '</div>' : '',
-      d.autoremove.length ? '<button class="aptm-btn sm main" data-act="autoremove">Удалить (autoremove)</button>' : ''));
-    html.push(cleanCard('Остатки удалённых пакетов' + (d.leftovers.length ? ': ' + d.leftovers.length : ''),
+      d.autoremove.length ? '<button class="aptm-btn sm main" data-act="autoremove">' + t('Удалить (autoremove)') + '</button>' : ''));
+    html.push(cleanCard(t('Остатки удалённых пакетов') + (d.leftovers.length ? ': ' + d.leftovers.length : ''),
       d.leftovers.length
-        ? 'Пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge. Чаще всего это старые ядра.'
-        : 'Всё чисто: остатков нет.',
+        ? t('Пакеты удалены, но после них что-то осталось: конфиги в /etc или служебные файлы, которые убирает только purge. Чаще всего это старые ядра.')
+        : t('Всё чисто: остатков нет.'),
       d.leftovers.length ? '<table class="aptm-table" style="margin-top:6px"><tbody>' + d.leftovers.map(function (p) {
         return '<tr><td><span class="pk">' + esc(p.name) + '</span><div class="aptm-muted">' + esc(p.desc) + '</div></td>' +
-          '<td class="aptm-muted" style="white-space:nowrap">' + (p.conffiles ? 'конфигов: ' + p.conffiles : 'только служебные файлы') + '</td>' +
-          '<td class="act"><button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '">вычистить</button></td></tr>';
+          '<td class="aptm-muted" style="white-space:nowrap">' + (p.conffiles ? t('конфигов: {n}', { n: p.conffiles }) : t('только служебные файлы')) + '</td>' +
+          '<td class="act"><button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '">' + t('вычистить') + '</button></td></tr>';
       }).join('') + '</tbody></table>' : '',
-      d.leftovers.length ? '<button class="aptm-btn sm main" data-act="purge-leftovers">Вычистить все (' + Math.min(d.leftovers.length, 200) + ')</button>' : ''));
+      d.leftovers.length ? '<button class="aptm-btn sm main" data-act="purge-leftovers">' + t('Вычистить все ({n})', { n: Math.min(d.leftovers.length, 200) }) + '</button>' : ''));
     var hdrKb = d.headers.reduce(function (s, p) { return s + p.size_kb; }, 0);
-    html.push(cleanCard('Заголовки удалённых ядер' + (d.headers.length ? ': ' + d.headers.length : ''),
+    html.push(cleanCard(t('Заголовки удалённых ядер') + (d.headers.length ? ': ' + d.headers.length : ''),
       d.headers.length
-        ? 'Самих ядер этих версий на сервере уже нет, а заголовки остались: обычно их ставят для сборки модулей (DKMS) и забывают. ' +
-          'apt не убирает их сам, потому что они помечены как поставленные вручную. Освободится около ' + fmtSize(hdrKb) + '.'
-        : 'Всё чисто: у каждых заголовков есть своё ядро.',
+        ? t('Самих ядер этих версий на сервере уже нет, а заголовки остались: обычно их ставят для сборки модулей (DKMS) и забывают. apt не убирает их сам, потому что они помечены как поставленные вручную. Освободится около {size}.', { size: fmtSize(hdrKb) })
+        : t('Всё чисто: у каждых заголовков есть своё ядро.'),
       d.headers.length ? '<div class="pk" style="margin-top:6px">' + esc(d.headers.map(function (p) { return p.name; }).join(', ')) + '</div>' : '',
-      d.headers.length ? '<button class="aptm-btn sm main" data-act="remove-headers">Удалить</button>' : ''));
-    html.push(cleanCard('Кеш скачанных пакетов' + (d.cache.files ? ': ' + fmtBytes(d.cache.bytes) : ''),
+      d.headers.length ? '<button class="aptm-btn sm main" data-act="remove-headers">' + t('Удалить') + '</button>' : ''));
+    html.push(cleanCard(t('Кеш скачанных пакетов') + (d.cache.files ? ': ' + fmtBytes(d.cache.bytes) : ''),
       d.cache.files
-        ? 'apt хранит каждый скачанный .deb в /var/cache/apt/archives (' + d.cache.files + ' ' + plural(d.cache.files, 'файл', 'файла', 'файлов') + '). Для работы они не нужны: если пакет понадобится снова, apt скачает его заново.'
-        : 'Кеш пуст.',
-      '', d.cache.files ? '<button class="aptm-btn sm main" data-act="apt-clean">Очистить (apt-get clean)</button>' : ''));
+        ? t('apt хранит каждый скачанный .deb в /var/cache/apt/archives ({n} {files}). Для работы они не нужны: если пакет понадобится снова, apt скачает его заново.', { n: d.cache.files, files: plural(d.cache.files, 'файл', 'файла', 'файлов') })
+        : t('Кеш пуст.'),
+      '', d.cache.files ? '<button class="aptm-btn sm main" data-act="apt-clean">' + t('Очистить (apt-get clean)') + '</button>' : ''));
     $('#aptm-cleanup').html(html.join(''));
   }
 
   // ---------------------------------------------------------------- репозитории
 
-  var ORIGIN_TAGS = {
-    ubuntu: '<span class="aptm-tag ok">Ubuntu</span>',
-    pro: '<span class="aptm-tag ok" title="Ubuntu Pro: этим файлом управляет команда pro">Ubuntu Pro</span>',
-    third: '<span class="aptm-tag muted">сторонний</span>'
-  };
+  // функцией, а не константой: язык становится известен только после первого ответа сервера
+  function originTag(origin) {
+    return {
+      ubuntu: '<span class="aptm-tag ok">Ubuntu</span>',
+      pro: '<span class="aptm-tag ok" title="' + t('Ubuntu Pro: этим файлом управляет команда pro') + '">Ubuntu Pro</span>',
+      third: '<span class="aptm-tag muted">' + t('сторонний') + '</span>'
+    }[origin];
+  }
 
   function loadRepos() {
     return api('sources_list').then(function (res) {
       state.repos = res.data;
       renderRepos();
-    }, function () { $('#aptm-repos').html('<div class="aptm-empty">Не удалось прочитать источники</div>'); });
+    }, function () { $('#aptm-repos').html('<div class="aptm-empty">' + t('Не удалось прочитать источники') + '</div>'); });
   }
 
   function renderRepos(mirrorResults) {
     var d = state.repos, html = [];
     // зеркало
-    html.push('<div class="aptm-section" style="margin-top:0"><h4>Зеркало Ubuntu</h4><div class="aptm-bar">' +
-      '<span>Сейчас: <span class="pk">' + (d.mirror.length ? esc(d.mirror.join(', ')) : 'не найдено') + '</span></span>' +
-      '<span class="grow"></span><button class="aptm-btn" data-act="mirror-test">Проверить зеркала</button></div>' +
-      '<div class="aptm-muted">Меняется только основное зеркало (обычные пакеты и обновления). Обновления безопасности по-прежнему идут с security.ubuntu.com.</div>');
+    html.push('<div class="aptm-section" style="margin-top:0"><h4>' + t('Зеркало Ubuntu') + '</h4><div class="aptm-bar">' +
+      '<span>' + t('Сейчас:') + ' <span class="pk">' + (d.mirror.length ? esc(d.mirror.join(', ')) : t('не найдено')) + '</span></span>' +
+      '<span class="grow"></span><button class="aptm-btn" data-act="mirror-test">' + t('Проверить зеркала') + '</button></div>' +
+      '<div class="aptm-muted">' + t('Меняется только основное зеркало (обычные пакеты и обновления). Обновления безопасности по-прежнему идут с security.ubuntu.com.') + '</div>');
     if (mirrorResults) html.push(mirrorTable(mirrorResults));
     html.push('</div>');
 
     // файлы
-    html.push('<div class="aptm-section"><div class="aptm-bar" style="margin-bottom:8px"><h4 style="margin:0">Источники</h4><span class="grow"></span>' +
-      '<button class="aptm-btn" data-act="check">Проверить обновления</button></div>');
+    html.push('<div class="aptm-section"><div class="aptm-bar" style="margin-bottom:8px"><h4 style="margin:0">' + t('Источники') + '</h4><span class="grow"></span>' +
+      '<button class="aptm-btn" data-act="check">' + t('Проверить обновления') + '</button></div>');
     d.files.forEach(function (f) {
       var ro = f.managed === 'pro', isMain = f.path === '/etc/apt/sources.list';
       html.push('<div class="aptm-file"><div class="aptm-file-head"><span class="pk">' + esc(f.path) + '</span>' +
-        '<span class="aptm-tag muted">' + (f.format === 'deb822' ? 'deb822' : 'однострочный') + '</span>' +
-        (ro ? '<span class="aptm-muted">управляется командой pro, только просмотр</span>' : '') +
+        '<span class="aptm-tag muted">' + (f.format === 'deb822' ? 'deb822' : t('однострочный')) + '</span>' +
+        (ro ? '<span class="aptm-muted">' + t('управляется командой pro, только просмотр') + '</span>' : '') +
         '<span class="grow"></span>' +
-        (ro ? '' : '<button class="aptm-btn sm" data-act="file-edit" data-file="' + esc(f.path) + '">редактировать</button>' +
-          (isMain ? '' : '<button class="aptm-btn sm danger" data-act="file-delete" data-file="' + esc(f.path) + '">удалить файл</button>')) +
+        (ro ? '' : '<button class="aptm-btn sm" data-act="file-edit" data-file="' + esc(f.path) + '">' + t('редактировать') + '</button>' +
+          (isMain ? '' : '<button class="aptm-btn sm danger" data-act="file-delete" data-file="' + esc(f.path) + '">' + t('удалить файл') + '</button>')) +
         '</div>');
       if (!f.entries.length) {
-        html.push('<div class="aptm-muted" style="padding:8px 10px">Записей нет' + (f.size ? ', только комментарии' : '') + '</div></div>');
+        html.push('<div class="aptm-muted" style="padding:8px 10px">' + (f.size ? t('Записей нет, только комментарии') : t('Записей нет')) + '</div></div>');
         return;
       }
       html.push('<table class="aptm-table"><tbody>' + f.entries.map(function (e) {
-        var tags = ORIGIN_TAGS[e.origin] + (e.role === 'security' ? '<span class="aptm-tag sec">security</span>' : '') +
-          (e.types.indexOf('deb-src') !== -1 && e.types.indexOf('deb') === -1 ? '<span class="aptm-tag muted">исходники</span>' : '') +
-          (e.no_key ? '<span class="aptm-tag hold" title="Не указан signed-by: пакеты из этого репозитория примутся с подписью любого ключа из общего доверенного набора, а не только ключа этого проекта">ключ не указан</span>' +
-            (ro || !d.keys ? '' : ' <button class="aptm-btn sm" data-act="key-bind" data-file="' + esc(f.path) + '" data-pos="' + e.pos + '" data-uri="' + esc(e.uris[0] || '') + '">привязать ключ</button>') : '');
+        var tags = originTag(e.origin) + (e.role === 'security' ? '<span class="aptm-tag sec">security</span>' : '') +
+          (e.types.indexOf('deb-src') !== -1 && e.types.indexOf('deb') === -1 ? '<span class="aptm-tag muted">' + t('исходники') + '</span>' : '') +
+          (e.no_key ? '<span class="aptm-tag hold" title="' + t('Не указан signed-by: пакеты из этого репозитория примутся с подписью любого ключа из общего доверенного набора, а не только ключа этого проекта') + '">' + t('ключ не указан') + '</span>' +
+            (ro || !d.keys ? '' : ' <button class="aptm-btn sm" data-act="key-bind" data-file="' + esc(f.path) + '" data-pos="' + e.pos + '" data-uri="' + esc(e.uris[0] || '') + '">' + t('привязать ключ') + '</button>') : '');
         return '<tr class="' + (e.enabled ? '' : 'aptm-off') + '"><td style="width:44px">' +
-          '<label class="aptm-mini-switch" title="' + (e.enabled ? 'Выключить' : 'Включить') + '"><input type="checkbox" class="aptm-repo-toggle"' +
+          '<label class="aptm-mini-switch" title="' + (e.enabled ? t('Выключить') : t('Включить')) + '"><input type="checkbox" class="aptm-repo-toggle"' +
           (e.enabled ? ' checked' : '') + (ro ? ' disabled' : '') + ' data-file="' + esc(f.path) + '" data-pos="' + e.pos + '" data-uri="' + esc(e.uris[0] || '') + '">' +
           '<span class="track"></span></label></td>' +
           '<td><span class="pk">' + esc(e.uris.join(' ')) + '</span>' + tags +
           '<div class="aptm-muted">' + esc(e.suites.join(' ')) + (e.components.length ? ' · ' + esc(e.components.join(' ')) : '') +
-          (e.signed_by ? ' · ключ ' + esc(e.signed_by) : '') + '</div></td></tr>';
+          (e.signed_by ? ' · ' + t('ключ {k}', { k: esc(e.signed_by) }) : '') + '</div></td></tr>';
       }).join('') + '</tbody></table></div>');
     });
     if (d.ignored.length) {
-      html.push('<div class="aptm-muted">apt не читает эти файлы из-за имени (нужно .list или .sources): ' + esc(d.ignored.join(', ')) + '</div>');
+      html.push('<div class="aptm-muted">' + t('apt не читает эти файлы из-за имени (нужно .list или .sources): {list}', { list: esc(d.ignored.join(', ')) }) + '</div>');
     }
     html.push('</div>');
 
     if (d.keys) html.push(keysBlock(d.keys));
 
     // история
-    html.push('<div class="aptm-section"><h4>История правок</h4>');
-    if (!d.backups.length) html.push('<div class="aptm-muted">Правок через плагин ещё не было. Перед каждой правкой плагин сохраняет копию файлов, и её можно вернуть.</div>');
+    html.push('<div class="aptm-section"><h4>' + t('История правок') + '</h4>');
+    if (!d.backups.length) html.push('<div class="aptm-muted">' + t('Правок через плагин ещё не было. Перед каждой правкой плагин сохраняет копию файлов, и её можно вернуть.') + '</div>');
     else {
       html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' + d.backups.map(function (b) {
         return '<tr><td class="aptm-muted" style="white-space:nowrap;width:110px">' + fmtTime(b.time) + '</td><td>' + esc(b.reason) +
           '<div class="aptm-muted">' + esc(Object.keys(b.files).concat(Object.keys(b.keys || {})).join(', ')) + '</div></td>' +
-          '<td class="act"><button class="aptm-btn sm" data-act="sources-restore" data-id="' + esc(b.id) + '" data-reason="' + esc(b.reason) + '">вернуть как было до этого</button></td></tr>';
+          '<td class="act"><button class="aptm-btn sm" data-act="sources-restore" data-id="' + esc(b.id) + '" data-reason="' + esc(b.reason) + '">' + t('вернуть как было до этого') + '</button></td></tr>';
       }).join('') + '</tbody></table></div>');
     }
     html.push('</div>');
@@ -1052,25 +1352,25 @@
   function fmtFpr(fpr) { return (fpr || '').replace(/(.{4})/g, '$1 ').trim(); }
 
   function keysBlock(k) {
-    var html = ['<div class="aptm-section"><h4>Ключи в общем наборе</h4>' +
-      '<div class="aptm-muted" style="margin-bottom:8px">Ключом из /etc/apt/trusted.gpg.d apt проверяет любой репозиторий без signed-by. ' +
-      'Привязанный к репозиторию ключ действует только для него.</div>'];
+    var html = ['<div class="aptm-section"><h4>' + t('Ключи в общем наборе') + '</h4>' +
+      '<div class="aptm-muted" style="margin-bottom:8px">' + t('Ключом из /etc/apt/trusted.gpg.d apt проверяет любой репозиторий без signed-by. Привязанный к репозиторию ключ действует только для него.') + '</div>'];
     if (!k.files.length) {
-      html.push('<div class="aptm-muted">Общий набор пуст: все репозитории привязаны к своим ключам.</div></div>');
+      html.push('<div class="aptm-muted">' + t('Общий набор пуст: все репозитории привязаны к своим ключам.') + '</div></div>');
       return html.join('');
     }
     html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' + k.files.map(function (f) {
-      var who = f.keys.map(function (x) { return esc(x.uid || 'без имени') + '<div class="aptm-muted ver">' + fmtFpr(x.fpr) + '</div>'; }).join('');
-      var st = f.package ? '<span class="aptm-tag muted">из пакета ' + esc(f.package) + '</span>'
-        : f.used_by.length ? '<span class="aptm-tag hold" title="Этим ключом подписаны репозитории без signed-by">нужен: ' + esc(f.used_by.join(', ')) + '</span>'
-        : '<span class="aptm-tag ok">ни один репозиторий без signed-by им не подписан</span>';
+      var who = f.keys.map(function (x) { return esc(x.uid || t('без имени')) + '<div class="aptm-muted ver">' + fmtFpr(x.fpr) + '</div>'; }).join('');
+      var st = f.package ? '<span class="aptm-tag muted">' + t('из пакета {pkg}', { pkg: esc(f.package) }) + '</span>'
+        : f.used_by.length ? '<span class="aptm-tag hold" title="' + t('Этим ключом подписаны репозитории без signed-by') + '">' + t('нужен: {list}', { list: esc(f.used_by.join(', ')) }) + '</span>'
+        : '<span class="aptm-tag ok">' + t('ни один репозиторий без signed-by им не подписан') + '</span>';
       return '<tr><td><span class="pk">' + esc(f.path) + '</span><div>' + who + '</div></td><td>' + st + '</td>' +
-        '<td class="act">' + (f.removable ? '<button class="aptm-btn sm danger" data-act="key-remove" data-key="' + esc(f.path) + '" data-uid="' + esc(f.keys[0] ? f.keys[0].uid : '') + '">убрать из набора</button>' : '') + '</td></tr>';
+        '<td class="act">' + (f.removable ? '<button class="aptm-btn sm danger" data-act="key-remove" data-key="' + esc(f.path) + '" data-uid="' + esc(f.keys[0] ? f.keys[0].uid : '') + '">' + t('убрать из набора') + '</button>' : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>');
     var missing = k.unpinned.filter(function (u) { return !u.found; });
     if (missing.length) {
-      html.push('<div class="aptm-muted" style="margin-top:6px">Для ' + esc(missing.map(function (u) { return u.uri; }).join(', ')) +
-        ' подписи на диске нет, поэтому неизвестно, каким ключом они подписаны. Проверьте обновления, чтобы apt их скачал.</div>');
+      html.push('<div class="aptm-muted" style="margin-top:6px">' + t('Для {list} подписи на диске нет, поэтому неизвестно, каким ключом они подписаны. Проверьте обновления, чтобы apt их скачал.', {
+        list: esc(missing.map(function (u) { return u.uri; }).join(', '))
+      }) + '</div>');
     }
     html.push('</div>');
     return html.join('');
@@ -1083,25 +1383,25 @@
     }).map(function (m) {
       var isCur = cur.indexOf(m.uri) !== -1;
       var stale = m.ok && m.age_hours !== null && m.age_hours > 36;
-      return '<tr><td><span class="pk">' + esc(m.uri) + '</span>' + (isCur ? '<span class="aptm-tag ok">сейчас</span>' : '') + '</td>' +
-        '<td style="white-space:nowrap">' + (m.ok ? m.ms + ' мс' : '<span class="aptm-tag sec" title="' + esc(m.error) + '">не отвечает</span>') + '</td>' +
+      return '<tr><td><span class="pk">' + esc(m.uri) + '</span>' + (isCur ? '<span class="aptm-tag ok">' + t('сейчас') + '</span>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + (m.ok ? t('{n} мс', { n: m.ms }) : '<span class="aptm-tag sec" title="' + esc(m.error) + '">' + t('не отвечает') + '</span>') + '</td>' +
         '<td style="white-space:nowrap">' + (m.ok ? (m.age_hours === null ? '?' :
-          '<span' + (stale ? ' class="aptm-tag sec" title="Зеркало давно не обновлялось"' : '') + '>списки ' +
-          (m.age_hours < 1 ? 'свежие' : m.age_hours + ' ч назад') + '</span>') : '') + '</td>' +
-        '<td class="act">' + (m.ok && !isCur ? '<button class="aptm-btn sm" data-act="mirror-set" data-uri="' + esc(m.uri) + '">выбрать</button>' : '') + '</td></tr>';
+          '<span' + (stale ? ' class="aptm-tag sec" title="' + t('Зеркало давно не обновлялось') + '"' : '') + '>' +
+          (m.age_hours < 1 ? t('списки свежие') : t('списки {n} ч назад', { n: m.age_hours })) + '</span>') : '') + '</td>' +
+        '<td class="act">' + (m.ok && !isCur ? '<button class="aptm-btn sm" data-act="mirror-set" data-uri="' + esc(m.uri) + '">' + t('выбрать') + '</button>' : '') + '</td></tr>';
     }).join('');
-    return '<div class="aptm-scroll" style="margin-top:10px"><table class="aptm-table"><thead><tr><th>Зеркало (' + esc(r.suite) + ')</th><th>Ответ</th><th>Свежесть</th><th></th></tr></thead><tbody>' +
+    return '<div class="aptm-scroll" style="margin-top:10px"><table class="aptm-table"><thead><tr><th>' + t('Зеркало ({suite})', { suite: esc(r.suite) }) + '</th><th>' + t('Ответ') + '</th><th>' + t('Свежесть') + '</th><th></th></tr></thead><tbody>' +
       rows + '</tbody></table></div>' +
-      '<div class="aptm-bar" style="margin-top:8px"><input class="aptm-input" id="aptm-mirror-custom" placeholder="Свой адрес, например https://mirror.example.com/ubuntu/" style="width:420px">' +
-      '<button class="aptm-btn" data-act="mirror-custom">Проверить свой</button></div>' +
-      '<div class="aptm-muted">Время ответа меряется с этого сервера. Свежесть берётся из даты в InRelease: обычно ей меньше суток.</div>';
+      '<div class="aptm-bar" style="margin-top:8px"><input class="aptm-input" id="aptm-mirror-custom" placeholder="' + t('Свой адрес, например https://mirror.example.com/ubuntu/') + '" style="width:420px">' +
+      '<button class="aptm-btn" data-act="mirror-custom">' + t('Проверить свой') + '</button></div>' +
+      '<div class="aptm-muted">' + t('Время ответа меряется с этого сервера. Свежесть берётся из даты в InRelease: обычно ей меньше суток.') + '</div>';
   }
 
   function testMirrors(extra) {
     var list = state.repos.presets.slice();
     state.repos.mirror.forEach(function (u) { if (list.indexOf(u) === -1) list.unshift(u); });
     if (extra) list.unshift(extra);
-    var load = layer.msg('Проверяю ' + list.length + ' ' + plural(list.length, 'зеркало', 'зеркала', 'зеркал') + '…', { icon: 16, time: 0, shade: 0.2 });
+    var load = layer.msg(t('Проверяю {n} {mirrors}…', { n: list.length, mirrors: plural(list.length, 'зеркало', 'зеркала', 'зеркал') }), { icon: 16, time: 0, shade: 0.2 });
     api('mirror_test', { uris: JSON.stringify(list) }).then(function (res) {
       layer.close(load);
       renderRepos(res.data);
@@ -1120,8 +1420,8 @@
         type: 1, title: esc(path), area: ['900px', 'auto'], closeBtn: 2, shadeClose: false,
         content: '<div class="aptm aptm-confirm" style="min-height:0"><textarea class="aptm-editor" id="aptm-src-editor" spellcheck="false" style="height:' + h + 'px">' +
           esc(res.data.text) + '</textarea>' +
-          '<p class="aptm-muted">Перед сохранением apt проверит новый текст на временной копии. Если он ему не понравится, файл не изменится. Старая версия попадёт в историю правок.</p></div>',
-        btn: ['Сохранить', 'Отмена'],
+          '<p class="aptm-muted">' + t('Перед сохранением apt проверит новый текст на временной копии. Если он ему не понравится, файл не изменится. Старая версия попадёт в историю правок.') + '</p></div>',
+        btn: [t('Сохранить'), t('Отмена')],
         yes: function () {
           var text = $('#aptm-src-editor').val();
           api('source_file_save', { file: path, text: text }).then(function (r) {
@@ -1177,7 +1477,7 @@
       case 'remove': confirmAction('remove', [name]); break;
       case 'purge': confirmAction('purge', [name]); break;
       case 'autoremove': confirmAction('autoremove'); break;
-      case 'dpkg-repair': confirmAction('dpkg_repair', [], { text: 'Запустить dpkg --configure -a? Это доделывает установку, которую прервали. Если всё в порядке, команда ничего не изменит.' }); break;
+      case 'dpkg-repair': confirmAction('dpkg_repair', [], { text: t('Запустить dpkg --configure -a? Это доделывает установку, которую прервали. Если всё в порядке, команда ничего не изменит.') }); break;
       case 'hold': mark('hold', name); break;
       case 'unhold': mark('unhold', name); break;
       case 'info': pkgInfo(name); break;
@@ -1190,18 +1490,18 @@
         confirmAction('purge', state.cleanup.leftovers.map(function (p) { return p.name; }).slice(0, 200));
         break;
       case 'apt-clean':
-        confirmAction('clean', [], { text: 'Удалить скачанные пакеты из /var/cache/apt/archives (' + fmtBytes(state.cleanup.cache.bytes) + ')? Установленные пакеты это не затронет.' });
+        confirmAction('clean', [], { text: t('Удалить скачанные пакеты из /var/cache/apt/archives ({size})? Установленные пакеты это не затронет.', { size: fmtBytes(state.cleanup.cache.bytes) }) });
         break;
       case 'mirror-test': testMirrors(); break;
       case 'mirror-custom':
         var custom = $.trim($('#aptm-mirror-custom').val());
-        if (!custom) { layer.msg('Введите адрес зеркала'); break; }
+        if (!custom) { layer.msg(t('Введите адрес зеркала')); break; }
         testMirrors(custom);
         break;
       case 'mirror-set':
         var uri = String($b.data('uri'));
-        layer.confirm('Переключить основное зеркало Ubuntu на ' + esc(uri) + '? Перед заменой плагин сохранит копию файла, вернуть можно в истории правок.',
-          { title: 'Смена зеркала', btn: ['Переключить', 'Отмена'], closeBtn: 2 }, function (idx) {
+        layer.confirm(t('Переключить основное зеркало Ubuntu на {uri}? Перед заменой плагин сохранит копию файла, вернуть можно в истории правок.', { uri: esc(uri) }),
+          { title: t('Смена зеркала'), btn: [t('Переключить'), t('Отмена')], closeBtn: 2 }, function (idx) {
             layer.close(idx);
             api('mirror_set', { uri: uri }).then(afterSourcesChange);
           });
@@ -1211,14 +1511,10 @@
         var kdata = { file: String($b.attr('data-file')), pos: String($b.attr('data-pos')), uri: String($b.attr('data-uri')) };
         api('key_plan', kdata).then(function (res) {
           var p = res.data;
-          layer.confirm('<div class="aptm aptm-confirm" style="min-height:0;padding:0">' +
-            '<p>Репозиторий <span class="pk">' + esc(p.uri) + '</span> подписан ключом:</p>' +
-            '<p><strong>' + esc(p.uid || 'без имени') + '</strong><br><span class="ver">' + fmtFpr(p.fpr) + '</span></p>' +
-            '<p>Ключ сейчас лежит в общем наборе: <span class="pk">' + esc(p.key_file) + '</span>. Плагин положит его копию в ' +
-            '<span class="pk">' + esc(p.target) + '</span> и допишет к записям этого репозитория <span class="pk">signed-by</span>. ' +
-            'Новых ключей не добавляется, репозиторий просто перестанет принимать чужие подписи.</p>' +
-            '<p class="aptm-muted">После этого ключ можно будет убрать из общего набора, если он больше никому не нужен.</p></div>',
-            { title: 'Привязать ключ', area: '560px', btn: ['Привязать', 'Отмена'], closeBtn: 2 }, function (idx) {
+          layer.confirm(t('<div class="aptm aptm-confirm" style="min-height:0;padding:0"><p>Репозиторий <span class="pk">{uri}</span> подписан ключом:</p><p><strong>{uid}</strong><br><span class="ver">{fpr}</span></p><p>Ключ сейчас лежит в общем наборе: <span class="pk">{file}</span>. Плагин положит его копию в <span class="pk">{target}</span> и допишет к записям этого репозитория <span class="pk">signed-by</span>. Новых ключей не добавляется, репозиторий просто перестанет принимать чужие подписи.</p><p class="aptm-muted">После этого ключ можно будет убрать из общего набора, если он больше никому не нужен.</p></div>', {
+            uri: esc(p.uri), uid: esc(p.uid || t('без имени')), fpr: fmtFpr(p.fpr), file: esc(p.key_file), target: esc(p.target)
+          }),
+            { title: t('Привязать ключ'), area: '560px', btn: [t('Привязать'), t('Отмена')], closeBtn: 2 }, function (idx) {
               layer.close(idx);
               api('key_bind', kdata).then(afterSourcesChange);
             });
@@ -1226,25 +1522,25 @@
         break;
       case 'key-remove':
         var kpath = String($b.attr('data-key'));
-        layer.confirm('Убрать ' + esc(kpath) + ' (' + esc(String($b.attr('data-uid') || '')) + ') из общего набора? ' +
-          'Ни один репозиторий без signed-by им не подписан, так что apt ничего не потеряет. Копия останется в истории правок.',
-          { title: 'Убрать ключ', btn: ['Убрать', 'Отмена'], closeBtn: 2 }, function (idx) {
+        layer.confirm(t('Убрать {path} ({uid}) из общего набора? Ни один репозиторий без signed-by им не подписан, так что apt ничего не потеряет. Копия останется в истории правок.',
+          { path: esc(kpath), uid: esc(String($b.attr('data-uid') || '')) }),
+          { title: t('Убрать ключ'), btn: [t('Убрать'), t('Отмена')], closeBtn: 2 }, function (idx) {
             layer.close(idx);
             api('key_remove', { key: kpath }).then(afterSourcesChange);
           });
         break;
       case 'file-delete':
         var file = String($b.data('file'));
-        layer.confirm('Удалить ' + esc(file) + '? apt перестанет брать пакеты из этих репозиториев. Копия файла останется в истории правок.',
-          { title: 'Удаление источника', btn: ['Удалить', 'Отмена'], closeBtn: 2 }, function (idx) {
+        layer.confirm(t('Удалить {file}? apt перестанет брать пакеты из этих репозиториев. Копия файла останется в истории правок.', { file: esc(file) }),
+          { title: t('Удаление источника'), btn: [t('Удалить'), t('Отмена')], closeBtn: 2 }, function (idx) {
             layer.close(idx);
             api('source_file_delete', { file: file }).then(afterSourcesChange);
           });
         break;
       case 'sources-restore':
         var bid = String($b.data('id'));
-        layer.confirm('Вернуть файлы к состоянию до правки «' + esc(String($b.data('reason'))) + '»? Текущее состояние тоже сохранится в историю.',
-          { title: 'Откат', btn: ['Вернуть', 'Отмена'], closeBtn: 2 }, function (idx) {
+        layer.confirm(t('Вернуть файлы к состоянию до правки «{reason}»? Текущее состояние тоже сохранится в историю.', { reason: esc(String($b.data('reason'))) }),
+          { title: t('Откат'), btn: [t('Вернуть'), t('Отмена')], closeBtn: 2 }, function (idx) {
             layer.close(idx);
             api('sources_restore', { id: bid }).then(afterSourcesChange);
           });
@@ -1256,9 +1552,8 @@
       case 'open-job': openJob(String($b.data('id')), true); break;
       case 'restart':
         if ($b.attr('data-deferred')) {
-          layer.confirm('needrestart сам не перезапускает ' + esc(String($b.data('svc'))) +
-            ': это может оборвать сеанс, остановить контейнеры или сеть. Всё равно перезапустить?',
-            { title: 'Перезапуск службы', btn: ['Перезапустить', 'Отмена'], closeBtn: 2 }, function (idx) {
+          layer.confirm(t('needrestart сам не перезапускает {svc}: это может оборвать сеанс, остановить контейнеры или сеть. Всё равно перезапустить?', { svc: esc(String($b.data('svc'))) }),
+            { title: t('Перезапуск службы'), btn: [t('Перезапустить'), t('Отмена')], closeBtn: 2 }, function (idx) {
               layer.close(idx);
               restartServices([String($b.data('svc'))]);
             });

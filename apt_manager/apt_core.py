@@ -13,6 +13,8 @@ import shlex
 import subprocess
 import time
 
+from apt_i18n import _
+
 DATA_DIR = '/www/server/panel/data/apt_manager'
 JOBS_DIR = DATA_DIR + '/jobs'
 UNIT_PREFIX = 'apt-manager-'
@@ -98,12 +100,12 @@ def check_packages(packages):
     if isinstance(packages, str):
         packages = [p for p in re.split(r'[\s,]+', packages) if p]
     if not packages:
-        raise AptError('Не выбрано ни одного пакета')
+        raise AptError(_('Не выбрано ни одного пакета'))
     if len(packages) > 200:
-        raise AptError('Слишком много пакетов за раз')
+        raise AptError(_('Слишком много пакетов за раз'))
     bad = [p for p in packages if not PKG_RE.match(p)]
     if bad:
-        raise AptError('Недопустимое имя пакета: ' + ', '.join(bad[:5]))
+        raise AptError(_('Недопустимое имя пакета: %s', ', '.join(bad[:5])))
     # порядок сохраняем, дубли убираем
     return list(dict.fromkeys(packages))
 
@@ -302,7 +304,7 @@ def conffiles_for(names=None):
     """{пакет: [конфиги]} для указанных пакетов или для всех, одним вызовом dpkg-query."""
     cmd = ['dpkg-query', '-W', '-f', CONFFILES_FORMAT] + list(names or [])
     # на неизвестное имя dpkg-query ругается, но по остальным выводит, поэтому код не проверяем
-    _, out, _ = run(cmd, timeout=60)
+    __, out, __ = run(cmd, timeout=60)
     return parse_conffiles(out)
 
 
@@ -395,11 +397,11 @@ def set_needrestart_mode(auto):
     """
     path = os.path.join(NR_DIR, 'conf.d', NR_OWN_FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    what = ('перезапускать службы самому' if auto
-            else 'только показывать, какие службы надо перезапустить, сами службы не трогать')
+    what = ('restart services automatically' if auto
+            else 'only list the services that need a restart, do not touch them')
     with open(path + '.tmp', 'w') as f:
-        f.write('# Создан плагином APT Manager (aaPanel), тумблер на вкладке «Автообновления».\n'
-                '# После обновлений: %s.\n'
+        f.write('# Created by the APT Manager plugin (aaPanel), toggle on the Auto-updates tab.\n'
+                '# After upgrades: %s.\n'
                 "$nrconf{restart} = '%s';\n" % (what, 'a' if auto else 'l'))
     os.replace(path + '.tmp', path)
 
@@ -458,14 +460,15 @@ def check_guards(sim, allow_panel_conflicts=False):
     if not allow_panel_conflicts:
         conflicts = [p['name'] for p in sim['install'] if PANEL_CONFLICT_RE.match(p['name'].split(':')[0])]
         if conflicts:
-            blocks.append('Пакеты конфликтуют с программами, которые ставит aaPanel '
-                          '(свои nginx, Apache, MySQL, PHP и т. п.): ' + ', '.join(conflicts)
-                          + '. Ставьте их через магазин приложений панели.')
+            blocks.append(_('Пакеты конфликтуют с программами, которые ставит aaPanel '
+                            '(свои nginx, Apache, MySQL, PHP и т. п.): %s. '
+                            'Ставьте их через магазин приложений панели.', ', '.join(conflicts)))
     removing = {p['name'].split(':')[0] for p in sim['remove'] + sim['purge']}
     critical = sorted(removing & (CRITICAL_PACKAGES | running_kernel_packages()))
     if critical:
-        blocks.append('apt собирается удалить системные пакеты: ' + ', '.join(critical)
-                      + '. Это может оставить сервер без доступа. Такое делайте вручную в консоли.')
+        blocks.append(_('apt собирается удалить системные пакеты: %s. '
+                        'Это может оставить сервер без доступа. Такое делайте вручную в консоли.',
+                        ', '.join(critical)))
     return blocks
 
 
@@ -494,7 +497,7 @@ def build_command(action, packages=None, recommends=False):
         return ['apt-get', 'clean']
     if action == 'dpkg_repair':
         return ['dpkg', '--configure', '-a', '--force-confdef', '--force-confold']
-    raise AptError('Неизвестное действие: ' + str(action))
+    raise AptError(_('Неизвестное действие: %s', str(action)))
 
 
 def build_simulation(action, packages=None, recommends=False):
@@ -513,7 +516,7 @@ def simulate(action, packages=None, recommends=False, allow_panel_conflicts=Fals
     code, out, err = run(cmd, timeout=120)
     sim = parse_simulation(out + '\n' + err)
     if code != 0 and not sim['errors']:
-        sim['errors'].append((err or out).strip().splitlines()[-1] if (err or out).strip() else 'apt-get завершился с кодом %d' % code)
+        sim['errors'].append((err or out).strip().splitlines()[-1] if (err or out).strip() else _('apt-get завершился с кодом %d', code))
     sim['blocks'] = check_guards(sim, allow_panel_conflicts)
     return sim
 
@@ -574,8 +577,8 @@ def apt_busy():
     if not locks:
         return None
     holders = lock_holders()
-    who = '; '.join('%s (pid %d)' % (h['name'], h['pid']) for h in holders[:3]) or 'неизвестный процесс'
-    return {'locks': locks, 'holders': holders, 'text': 'apt занят: ' + who}
+    who = '; '.join('%s (pid %d)' % (h['name'], h['pid']) for h in holders[:3]) or _('неизвестный процесс')
+    return {'locks': locks, 'holders': holders, 'text': _('apt занят: %s', who)}
 
 
 def reboot_required():
@@ -618,7 +621,7 @@ def last_update_time():
 
 def _job_dir(job_id):
     if not re.match(r'^\d{8}-\d{6}-[0-9a-f]{4}$', job_id or ''):
-        raise AptError('Неверный id задачи')
+        raise AptError(_('Неверный id задачи'))
     return os.path.join(JOBS_DIR, job_id)
 
 
@@ -638,7 +641,7 @@ def _write_json(path, data):
 
 
 def unit_active(job_id):
-    code, out, _ = run(['systemctl', 'is-active', UNIT_PREFIX + job_id], timeout=10)
+    code, out, __ = run(['systemctl', 'is-active', UNIT_PREFIX + job_id], timeout=10)
     return out.strip() in ('active', 'activating', 'deactivating')
 
 
@@ -646,7 +649,8 @@ def job_state(job_id):
     d = _job_dir(job_id)
     meta = json.loads(_read(os.path.join(d, 'meta.json'), '{}') or '{}')
     if not meta:
-        raise AptError('Задача не найдена')
+        raise AptError(_('Задача не найдена'))
+    meta['title'] = _(ACTIONS.get(meta.get('action'), meta.get('title', '')))
     code = _read(os.path.join(d, 'exitcode')).strip()
     if code:
         meta['status'] = 'done' if code == '0' else 'failed'
@@ -676,13 +680,13 @@ def running_job():
 def start_job(action, packages=None, recommends=False):
     """Запускает действие через systemd-run, чтобы оно не зависело от процесса панели."""
     if action not in ACTIONS:
-        raise AptError('Неизвестное действие')
+        raise AptError(_('Неизвестное действие'))
     busy = running_job()
     if busy:
-        raise AptError('Уже выполняется другая задача (%s)' % busy)
+        raise AptError(_('Уже выполняется другая задача (%s)', busy))
     busy = apt_busy()
     if busy:
-        raise AptError(busy['text'] + '. Подождите, пока он закончит.')
+        raise AptError(_('%s. Подождите, пока он закончит.', busy['text']))
     cmd = build_command(action, packages, recommends)
 
     job_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
@@ -719,14 +723,14 @@ def start_job(action, packages=None, recommends=False):
         'command': ' '.join(cmd), 'started': int(time.time()),
     })
     code, out, err = run(['systemd-run', '--unit', UNIT_PREFIX + job_id, '--collect',
-                          '--description', 'APT Manager: ' + ACTIONS[action],
+                          '--description', 'APT Manager: ' + _(ACTIONS[action]),
                           '/bin/bash', script], timeout=20)
     if code != 0:
         with open(log, 'a') as f:
-            f.write('systemd-run не запустился: %s\n' % (err or out))
+            f.write(_('systemd-run не запустился: %s', err or out) + '\n')
         with open(os.path.join(d, 'exitcode'), 'w') as f:
             f.write('-1\n')
-        raise AptError('Не удалось запустить задачу: ' + (err or out).strip())
+        raise AptError(_('Не удалось запустить задачу: %s', (err or out).strip()))
     return job_id
 
 
@@ -747,7 +751,7 @@ def job_results(job_id):
     d = _job_dir(job_id)
     auto = parse_simulation(_read(os.path.join(d, 'autoremove.txt')))
     nr = parse_needrestart(_read(os.path.join(d, 'needrestart.txt')))
-    _, deferred = split_services(nr['services'])
+    __, deferred = split_services(nr['services'])
     return {
         'autoremove': [p['name'] for p in auto['remove']],
         'services': nr['services'],
@@ -818,10 +822,10 @@ def installed_sizes(names):
     """{пакет: размер в КБ} по dpkg, чтобы показать, сколько освободит autoremove."""
     if not names:
         return {}
-    _, out, _ = run(['dpkg-query', '-W', '-f', '${binary:Package}\t${Installed-Size}\n'] + list(names), timeout=30)
+    __, out, __ = run(['dpkg-query', '-W', '-f', '${binary:Package}\t${Installed-Size}\n'] + list(names), timeout=30)
     sizes = {}
     for line in out.splitlines():
-        name, _, size = line.partition('\t')
+        name, __, size = line.partition('\t')
         try:
             sizes[name.split(':')[0]] = int(size)
         except ValueError:

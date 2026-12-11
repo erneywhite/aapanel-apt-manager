@@ -18,6 +18,7 @@ import tempfile
 
 import apt_core as core
 import apt_sources as src
+from apt_i18n import _
 
 TRUSTED_DIR = '/etc/apt/trusted.gpg.d'
 TRUSTED_FILE = '/etc/apt/trusted.gpg'
@@ -121,7 +122,7 @@ def repo_signers(entry):
             if not sig_file:
                 continue
             try:
-                _, out, err = _gpg(['--list-packets', sig_file])
+                __, out, err = _gpg(['--list-packets', sig_file])
             finally:
                 if tmp:
                     os.remove(tmp)
@@ -143,12 +144,12 @@ def key_files():
 
 
 def read_keys(path):
-    _, out, _ = _gpg(['--show-keys', '--with-colons', '--with-fingerprint', '--with-subkey-fingerprints', path])
+    __, out, __ = _gpg(['--show-keys', '--with-colons', '--with-fingerprint', '--with-subkey-fingerprints', path])
     return parse_keys(out)
 
 
 def owner_package(path):
-    code, out, _ = core.run(['dpkg', '-S', path], timeout=20)
+    code, out, __ = core.run(['dpkg', '-S', path], timeout=20)
     return out.split(':', 1)[0].strip() if code == 0 and out.strip() else ''
 
 
@@ -210,21 +211,21 @@ def _entry(path, pos, uri):
         for e in f['entries']:
             if e['pos'] == pos and uri in e['uris']:
                 return e
-    raise KeysError('Файл изменился с момента загрузки списка, обновите его')
+    raise KeysError(_('Файл изменился с момента загрузки списка, обновите его'))
 
 
 def bind_plan(path, pos, uri):
     """Что именно сделает привязка: какой ключ, откуда, куда. Ничего не меняет."""
     if not gpg_available():
-        raise KeysError('Нужен gpg, а его на сервере нет')
+        raise KeysError(_('Нужен gpg, а его на сервере нет'))
     path = src.resolve(path)
     e = _entry(path, pos, uri)
     if e['signed_by']:
-        raise KeysError('У этой записи ключ уже указан')
+        raise KeysError(_('У этой записи ключ уже указан'))
     signers = repo_signers(e)
     if not signers:
-        raise KeysError('Подписи этого репозитория на диске нет. Нажмите «Проверить обновления», '
-                        'чтобы apt скачал его списки, и попробуйте снова.')
+        raise KeysError(_('Подписи этого репозитория на диске нет. Нажмите «Проверить обновления», '
+                        'чтобы apt скачал его списки, и попробуйте снова.'))
     for kf in key_files():
         for k in read_keys(kf):
             if key_signs(k, signers):
@@ -233,8 +234,8 @@ def bind_plan(path, pos, uri):
                     target = os.path.join(KEYRINGS_DIR, 'aptm-%s.gpg' % k['fpr'][-16:].lower())
                 return {'file': path, 'uri': uri, 'key_file': kf, 'target': target,
                         'fpr': k['fpr'], 'uid': k['uid'], 'signers': signers}
-    raise KeysError('Ключа, которым подписан репозиторий, нет в общем наборе. Привязывать нечего: '
-                    'такой репозиторий apt и так не примет.')
+    raise KeysError(_('Ключа, которым подписан репозиторий, нет в общем наборе. Привязывать нечего: '
+                    'такой репозиторий apt и так не примет.'))
 
 
 def _export_key(kf, fpr, target):
@@ -249,7 +250,7 @@ def _export_key(kf, fpr, target):
                             '--keyring', kf, '--export', fpr], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
         if p.returncode != 0 or not p.stdout:
-            raise KeysError('gpg не смог выгрузить ключ: ' + p.stderr.decode('utf-8', 'replace')[-200:])
+            raise KeysError(_('gpg не смог выгрузить ключ: %s', p.stderr.decode('utf-8', 'replace')[-200:]))
         with open(target, 'wb') as fh:
             fh.write(p.stdout)
     finally:
@@ -273,9 +274,9 @@ def bind_key(path, pos, uri):
     text = core._read(plan['file'])
     new, n = add_signed_by(plan['file'], text, uri, target)
     if not n:
-        raise KeysError('Не нашёл записей без ключа с этим адресом')
+        raise KeysError(_('Не нашёл записей без ключа с этим адресом'))
     try:
-        src.write_changes({plan['file']: new}, 'Ключ %s привязан к %s' % (plan['uid'] or plan['fpr'][-16:], uri))
+        src.write_changes({plan['file']: new}, _('Ключ %s привязан к %s', plan['uid'] or plan['fpr'][-16:], uri))
     except Exception:
         if created:
             os.remove(target)
@@ -288,12 +289,12 @@ def remove_from_trusted(keypath):
     """Убирает файл ключа из общего набора, если на нём ничего не держится. Копия идёт в историю правок."""
     info = next((f for f in overview()['files'] if f['path'] == keypath), None)
     if not info:
-        raise KeysError('Такого файла ключей в общем наборе нет')
+        raise KeysError(_('Такого файла ключей в общем наборе нет'))
     if info['package']:
-        raise KeysError('Этот ключ поставил пакет %s, его не трогаем' % info['package'])
+        raise KeysError(_('Этот ключ поставил пакет %s, его не трогаем', info['package']))
     if info['used_by']:
-        raise KeysError('Ключом ещё подписаны репозитории без signed-by: ' + ', '.join(info['used_by']))
+        raise KeysError(_('Ключом ещё подписаны репозитории без signed-by: %s', ', '.join(info['used_by'])))
     if not info['removable']:
-        raise KeysError('Этот файл убирать нельзя')
+        raise KeysError(_('Этот файл убирать нельзя'))
     name = (info['keys'][0]['uid'] if info['keys'] else '') or os.path.basename(keypath)
-    return src.write_changes({}, 'Ключ «%s» убран из общего набора' % name, remove_keys=[keypath])
+    return src.write_changes({}, _('Ключ «%s» убран из общего набора', name), remove_keys=[keypath])

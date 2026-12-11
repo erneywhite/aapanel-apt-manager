@@ -18,6 +18,7 @@ import apt_core as core  # noqa: E402
 import apt_sources as sources  # noqa: E402
 import apt_keys as keys  # noqa: E402
 import apt_i18n as i18n  # noqa: E402
+from apt_i18n import _  # noqa: E402
 
 # Процесс панели живёт долго и держит модули в памяти: без reload новые версии
 # после обновления плагина подхватились бы только после перезапуска панели.
@@ -50,7 +51,7 @@ def arg_packages(get):
         try:
             raw = json.loads(raw)
         except ValueError:
-            raise core.AptError('Неверный список пакетов')
+            raise core.AptError(_('Неверный список пакетов'))
     return core.check_packages(raw)
 
 
@@ -87,7 +88,7 @@ class apt_manager_main:
     def get_updates(self, get):
         code, out, e = core.run(['apt', 'list', '--upgradable'], timeout=60)
         if code != 0:
-            return err('apt list завершился с ошибкой: ' + (e or out).strip()[-300:])
+            return err(_('apt list завершился с ошибкой: %s', (e or out).strip()[-300:]))
         items = core.parse_upgradable(out)
         sim = core.simulate('upgrade') or {}
         held = set(self._held())
@@ -113,13 +114,13 @@ class apt_manager_main:
     def simulate_action(self, get):
         action = arg(get, 'op', '')
         if action not in core.ACTIONS:
-            return err('Неизвестное действие')
+            return err(_('Неизвестное действие'))
         packages = self._packages_for(action, get)
         sim = core.simulate(action, packages, arg_bool(get, 'recommends'))
         if sim is None:
-            return ok({'no_simulation': True, 'action': action, 'title': core.ACTIONS[action]})
+            return ok({'no_simulation': True, 'action': action, 'title': _(core.ACTIONS[action])})
         sim['action'] = action
-        sim['title'] = core.ACTIONS[action]
+        sim['title'] = _(core.ACTIONS[action])
         # Какие конфиги purge удалит, а remove оставит: показываем в окне подтверждения
         touched = [p['name'] for p in sim['purge'] + sim['remove']]
         sim['conffiles'] = core.conffiles_for(touched) if touched else {}
@@ -129,14 +130,14 @@ class apt_manager_main:
     def run_action(self, get):
         action = arg(get, 'op', '')
         if action not in core.ACTIONS:
-            return err('Неизвестное действие')
+            return err(_('Неизвестное действие'))
         packages = self._packages_for(action, get)
         recommends = arg_bool(get, 'recommends')
         # Интерфейсу не доверяем: перед запуском повторяем симуляцию и проверки на сервере
         sim = core.simulate(action, packages, recommends)
         if sim is not None:
             if sim['errors']:
-                return err('apt не может выполнить операцию: ' + '; '.join(sim['errors'])[:500])
+                return err(_('apt не может выполнить операцию: %s', '; '.join(sim['errors'])[:500]))
             if sim['blocks']:
                 return err(' '.join(sim['blocks']))
         job_id = core.start_job(action, packages, recommends)
@@ -168,22 +169,22 @@ class apt_manager_main:
         try:
             services = json.loads(raw) if isinstance(raw, str) else list(raw)
         except ValueError:
-            return err('Неверный список служб')
+            return err(_('Неверный список служб'))
         if not services or not isinstance(services, list) or len(services) > 100:
-            return err('Не выбраны службы')
+            return err(_('Не выбраны службы'))
         bad = [s for s in services if not isinstance(s, str) or not core.SERVICE_RE.match(s)]
         if bad:
-            return err('Неверное имя службы: ' + ', '.join(map(str, bad[:3])))
+            return err(_('Неверное имя службы: %s', ', '.join(map(str, bad[:3]))))
         # Перезапускаем только то, что needrestart назвал после этой задачи
         allowed = set(core.job_results(job_id)['services'])
         foreign = [s for s in services if s not in allowed]
         if foreign:
-            return err('Этих служб нет в списке на перезапуск: ' + ', '.join(foreign[:3]))
+            return err(_('Этих служб нет в списке на перезапуск: %s', ', '.join(foreign[:3])))
         # Одним вызовом: systemd перезапускает их параллельно и ждёт все
         code, out, e = core.run(['systemctl', 'restart'] + services, timeout=180)
         results = {}
         for s in services:
-            _, state, _ = core.run(['systemctl', 'is-active', s], timeout=10)
+            __, state, __ = core.run(['systemctl', 'is-active', s], timeout=10)
             state = state.strip()
             # oneshot-службы после перезапуска законно стоят в inactive
             results[s] = 'ok' if state in ('active', 'activating', 'inactive') else state or 'unknown'
@@ -191,8 +192,9 @@ class apt_manager_main:
         done = [s for s in services if s not in failed]
         if done:
             core.mark_restarted(done)
-        msg = ('Перезапущено: %d' % (len(services) - len(failed)) +
-               ('. С ошибкой: ' + ', '.join(failed) if failed else ''))
+        msg = _('Перезапущено: %d', len(services) - len(failed))
+        if failed:
+            msg += _('. С ошибкой: %s', ', '.join(failed))
         if code != 0 and not failed:
             msg += '. systemctl: ' + (e or out).strip()[-200:]
         return ok(results, msg)
@@ -205,7 +207,7 @@ class apt_manager_main:
         sim = core.simulate('autoremove') or {'remove': []}
         auto = [p['name'] for p in sim['remove']]
         sizes = core.installed_sizes(auto)
-        _, out, _ = core.run(['dpkg-query', '-W', '-f', core.DPKG_FORMAT], timeout=60)
+        __, out, __ = core.run(['dpkg-query', '-W', '-f', core.DPKG_FORMAT], timeout=60)
         pkgs = core.parse_dpkg_list(out)
         leftovers = [{'name': p['name'], 'desc': p['desc']} for p in pkgs if p['config_only']]
         sizes_all = {p['name']: p['size_kb'] for p in pkgs if p['installed']}
@@ -227,7 +229,7 @@ class apt_manager_main:
     def search(self, get):
         query = arg(get, 'q', '').strip()
         if not core.SEARCH_RE.match(query):
-            return err('Запрос: от 2 до 64 символов, латиница, цифры, + . -')
+            return err(_('Запрос: от 2 до 64 символов, латиница, цифры, + . -'))
         cmd = ['apt-cache', 'search']
         if arg_bool(get, 'names_only'):
             cmd.append('--names-only')
@@ -241,7 +243,7 @@ class apt_manager_main:
     def _annotate(self, items):
         if not items:
             return
-        _, out, _ = core.run(['apt-cache', 'policy'] + [it['name'] for it in items], timeout=60)
+        __, out, __ = core.run(['apt-cache', 'policy'] + [it['name'] for it in items], timeout=60)
         policy = core.parse_policy(out)
         held = set(self._held())
         with_conf = core.conffiles_for([it['name'] for it in items])
@@ -259,13 +261,13 @@ class apt_manager_main:
         name = core.check_packages([arg(get, 'pkg', '')])[0]
         code, out, e = core.run(['apt-cache', 'show', '--no-all-versions', name], timeout=30)
         if code != 0 or not out.strip():
-            return err('Пакет не найден: ' + name)
+            return err(_('Пакет не найден: %s', name))
         info, key = {}, None
         for line in out.split('\n\n')[0].splitlines():
             if line.startswith(' ') and key:
                 info[key] += '\n' + (line[1:] if line.strip() != '.' else '')
             elif ':' in line:
-                key, _, value = line.partition(':')
+                key, __, value = line.partition(':')
                 info[key] = value.strip()
         item = {'name': name}
         self._annotate([item])
@@ -280,10 +282,10 @@ class apt_manager_main:
         if code != 0:
             return err('dpkg-query: ' + (e or out).strip()[-300:])
         items = core.parse_dpkg_list(out)
-        _, manual, _ = core.run(['apt-mark', 'showmanual'], timeout=30)
+        __, manual, __ = core.run(['apt-mark', 'showmanual'], timeout=30)
         manual = set(manual.split())
         held = set(self._held())
-        _, upg, _ = core.run(['apt', 'list', '--upgradable'], timeout=60)
+        __, upg, __ = core.run(['apt', 'list', '--upgradable'], timeout=60)
         upgradable = {p['name']: p['new'] for p in core.parse_upgradable(upg)}
         with_conf = core.conffiles_for()
         for it in items:
@@ -295,7 +297,7 @@ class apt_manager_main:
         return ok(items)
 
     def _held(self):
-        _, out, _ = core.run(['apt-mark', 'showhold'], timeout=30)
+        __, out, __ = core.run(['apt-mark', 'showhold'], timeout=30)
         return [l.strip() for l in out.splitlines() if l.strip()]
 
     @guarded
@@ -330,8 +332,8 @@ class apt_manager_main:
         path = sources.resolve(arg(get, 'file', ''))
         for f in sources.list_sources()['files']:
             if f['path'] == path and f['managed'] == 'pro':
-                raise core.AptError('Этот файл пишет команда pro и перезапишет правки. '
-                                    'Выключить ESM можно командой pro disable esm-apps или esm-infra.')
+                raise core.AptError(_('Этот файл пишет команда pro и перезапишет правки. '
+                                    'Выключить ESM можно командой pro disable esm-apps или esm-infra.'))
         return path
 
     @guarded
@@ -348,7 +350,7 @@ class apt_manager_main:
         try:
             pos = int(arg(get, 'pos', -1))
         except ValueError:
-            return err('Неверная позиция записи')
+            return err(_('Неверная позиция записи'))
         plan = keys.bind_plan(self._editable(get), pos, arg(get, 'uri', ''))
         plan.pop('signers', None)
         return ok(plan)
@@ -358,15 +360,15 @@ class apt_manager_main:
         try:
             pos = int(arg(get, 'pos', -1))
         except ValueError:
-            return err('Неверная позиция записи')
+            return err(_('Неверная позиция записи'))
         plan = keys.bind_key(self._editable(get), pos, arg(get, 'uri', ''))
         return ok({'target': plan['target'], 'entries': plan['entries']},
-                  'Ключ привязан: %s. Проверьте обновления, чтобы apt перечитал источники.' % plan['target'])
+                  _('Ключ привязан: %s. Проверьте обновления, чтобы apt перечитал источники.', plan['target']))
 
     @guarded
     def key_remove(self, get):
         keys.remove_from_trusted(arg(get, 'key', ''))
-        return ok(msg='Ключ убран из общего набора, копия в истории правок')
+        return ok(msg=_('Ключ убран из общего набора, копия в истории правок'))
 
     @guarded
     def source_toggle(self, get):
@@ -374,14 +376,17 @@ class apt_manager_main:
         try:
             pos = int(arg(get, 'pos', -1))
         except ValueError:
-            return err('Неверная позиция записи')
+            return err(_('Неверная позиция записи'))
         enable = arg_bool(get, 'enable')
         text = core._read(path)
         new = sources.toggle(path, text, pos, enable, arg(get, 'uri', ''))
         if new == text:
-            return ok(msg='Ничего не изменилось')
-        sources.write_changes({path: new}, '%s репозиторий в %s' % ('Включён' if enable else 'Выключен', os.path.basename(path)))
-        return ok(msg='Репозиторий %s. Чтобы apt увидел изменения, проверьте обновления.' % ('включён' if enable else 'выключен'))
+            return ok(msg=_('Ничего не изменилось'))
+        base = os.path.basename(path)
+        sources.write_changes({path: new}, _('Включён репозиторий в %s', base) if enable
+                              else _('Выключен репозиторий в %s', base))
+        return ok(msg=_('Репозиторий включён. Чтобы apt увидел изменения, проверьте обновления.') if enable
+                  else _('Репозиторий выключен. Чтобы apt увидел изменения, проверьте обновления.'))
 
     @guarded
     def source_file_get(self, get):
@@ -391,34 +396,34 @@ class apt_manager_main:
     @guarded
     def source_file_save(self, get):
         path = self._editable(get)
-        sources.write_changes({path: arg(get, 'text', '')}, 'Правка %s' % os.path.basename(path))
-        return ok(msg='Сохранено. Чтобы apt увидел изменения, проверьте обновления.')
+        sources.write_changes({path: arg(get, 'text', '')}, _('Правка %s', os.path.basename(path)))
+        return ok(msg=_('Сохранено. Чтобы apt увидел изменения, проверьте обновления.'))
 
     @guarded
     def source_file_delete(self, get):
         path = self._editable(get)
         if path == sources.SOURCES_LIST:
-            return err('Основной sources.list не удаляется, его можно только отредактировать')
+            return err(_('Основной sources.list не удаляется, его можно только отредактировать'))
         if not os.path.exists(path):
-            return err('Файла уже нет')
-        sources.write_changes({path: None}, 'Удалён %s' % os.path.basename(path))
-        return ok(msg='Файл удалён, копия осталась в истории правок')
+            return err(_('Файла уже нет'))
+        sources.write_changes({path: None}, _('Удалён %s', os.path.basename(path)))
+        return ok(msg=_('Файл удалён, копия осталась в истории правок'))
 
     @guarded
     def sources_restore(self, get):
         sources.restore_backup(arg(get, 'id', ''))
-        return ok(msg='Источники возвращены. Чтобы apt увидел изменения, проверьте обновления.')
+        return ok(msg=_('Источники возвращены. Чтобы apt увидел изменения, проверьте обновления.'))
 
     @guarded
     def mirror_test(self, get):
         try:
             uris = json.loads(arg(get, 'uris', '[]'))
         except ValueError:
-            return err('Неверный список зеркал')
+            return err(_('Неверный список зеркал'))
         if not isinstance(uris, list) or not uris or len(uris) > 20:
-            return err('Нужно от 1 до 20 зеркал')
+            return err(_('Нужно от 1 до 20 зеркал'))
         uris = [sources.normalize_mirror(u) for u in uris]
-        _, suite = sources.current_archive()
+        __, suite = sources.current_archive()
         suite = suite or 'noble-updates'
         # зеркала проверяем параллельно: по очереди 13 штук с таймаутом 10 секунд это слишком долго
         from concurrent.futures import ThreadPoolExecutor
@@ -430,16 +435,17 @@ class apt_manager_main:
     def mirror_set(self, get):
         bid, n = sources.set_mirror(arg(get, 'uri', ''))
         return ok({'backup': bid, 'changed': n},
-                  'Зеркало заменено в %d %s. Проверьте обновления, чтобы apt скачал списки с нового зеркала.'
-                  % (n, 'записи' if n == 1 else 'записях'))
+                  _('Зеркало заменено в %d записи. Проверьте обновления, чтобы apt скачал списки с нового зеркала.', n)
+                  if n == 1 else
+                  _('Зеркало заменено в %d записях. Проверьте обновления, чтобы apt скачал списки с нового зеркала.', n))
 
     # ------------------------------------------------------------ unattended-upgrades
 
     @guarded
     def auto_status(self, get):
-        _, enabled, _ = core.run(['systemctl', 'is-enabled', 'unattended-upgrades'], timeout=10)
-        _, active, _ = core.run(['systemctl', 'is-active', 'unattended-upgrades'], timeout=10)
-        _, dump, _ = core.run(['apt-config', 'dump', 'APT::Periodic'], timeout=10)
+        __, enabled, __ = core.run(['systemctl', 'is-enabled', 'unattended-upgrades'], timeout=10)
+        __, active, __ = core.run(['systemctl', 'is-active', 'unattended-upgrades'], timeout=10)
+        __, dump, __ = core.run(['apt-config', 'dump', 'APT::Periodic'], timeout=10)
         periodic = {}
         for line in dump.splitlines():
             m = re.match(r'^APT::Periodic::(\S+) "([^"]*)";', line)
@@ -470,23 +476,23 @@ class apt_manager_main:
     def set_restart_mode(self, get):
         mode = arg(get, 'mode', '')
         if mode not in ('auto', 'list'):
-            return err('Режим: auto или list')
+            return err(_('Режим: auto или list'))
         if not core.needrestart_mode()['installed']:
-            return err('needrestart не установлен')
+            return err(_('needrestart не установлен'))
         core.set_needrestart_mode(mode == 'auto')
         state = core.needrestart_mode()
         if state['overridden']:
-            return err('Сохранено, но режим всё равно задаёт %s: он читается позже файла плагина' % state['source'])
-        return ok(state, 'Службы будут перезапускаться сами' if mode == 'auto'
-                  else 'Службы будут только в списке, перезапуск вручную')
+            return err(_('Сохранено, но режим всё равно задаёт %s: он читается позже файла плагина', state['source']))
+        return ok(state, _('Службы будут перезапускаться сами') if mode == 'auto'
+                  else _('Службы будут только в списке, перезапуск вручную'))
 
     def _kernel_status(self):
         data = {'running': os.uname().release, 'reboot': core.reboot_required(),
                 'livepatch': None, 'pro': None}
-        code, out, _ = core.run(['canonical-livepatch', 'status', '--format', 'json'], timeout=20)
+        code, out, __ = core.run(['canonical-livepatch', 'status', '--format', 'json'], timeout=20)
         if code == 0:
             data['livepatch'] = core.parse_livepatch(out)
-        code, out, _ = core.run(['pro', 'status', '--format', 'json'], timeout=30)
+        code, out, __ = core.run(['pro', 'status', '--format', 'json'], timeout=30)
         if code == 0:
             try:
                 pro = json.loads(out)
