@@ -288,7 +288,42 @@
     return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  // ---------------------------------------------------------------- перевод
+  // Исходный язык — русский: строки в коде пишутся по-русски и оборачиваются в t().
+  // Если панель не на русском, t() берёт английский вариант из EN. Подстановки: t('Найдено {n}', {n: 5}).
+  // tests/test_i18n.py проверяет, что у каждой строки из t('...') есть пара в EN.
+  var LANG = 'ru';
+
+  var EN = {
+  };
+
+  function t(s, vars) {
+    var out = LANG === 'ru' ? s : (EN.hasOwnProperty(s) ? EN[s] : s);
+    if (vars) out = out.replace(/\{(\w+)\}/g, function (m, k) { return vars.hasOwnProperty(k) ? vars[k] : m; });
+    return out;
+  }
+
+  // Статическая разметка окна написана по-русски: переводим текст и атрибуты один раз при старте
+  function translateStatic(root) {
+    if (LANG === 'ru') return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var node;
+    while ((node = walker.nextNode())) {
+      var raw = node.nodeValue, key = raw.trim();
+      if (key && EN.hasOwnProperty(key)) node.nodeValue = raw.replace(key, EN[key]);
+    }
+    $(root).find('[placeholder],[title]').each(function () {
+      var el = this;
+      ['placeholder', 'title'].forEach(function (a) {
+        var v = el.getAttribute(a);
+        if (v && EN.hasOwnProperty(v)) el.setAttribute(a, EN[v]);
+      });
+    });
+  }
+
+  // Формы слов: по-русски три (пакет, пакета, пакетов), по-английски две: t(one) и t(many)
   function plural(n, one, few, many) {
+    if (LANG !== 'ru') return n === 1 ? t(one) : t(many);
     var m10 = n % 10, m100 = n % 100;
     if (m10 === 1 && m100 !== 11) return one;
     if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
@@ -1238,8 +1273,15 @@
     }
   });
 
-  loadStatus();
-  loadUpdates();
-  loadCleanup();
+  // Язык приходит со статусом: пока он неизвестен, ничего не рисуем, иначе первый экран
+  // успел бы отрисоваться по-русски у пользователя с английской панелью
+  api('get_status').then(function (res) {
+    LANG = res.data.lang || 'ru';
+    translateStatic($root[0]);
+  }, function () {}).then(function () {
+    loadStatus();
+    loadUpdates();
+    loadCleanup();
+  });
 })();
 </script>

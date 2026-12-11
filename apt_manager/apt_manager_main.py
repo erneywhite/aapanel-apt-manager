@@ -17,9 +17,11 @@ import importlib  # noqa: E402
 import apt_core as core  # noqa: E402
 import apt_sources as sources  # noqa: E402
 import apt_keys as keys  # noqa: E402
+import apt_i18n as i18n  # noqa: E402
 
 # Процесс панели живёт долго и держит модули в памяти: без reload новые версии
 # после обновления плагина подхватились бы только после перезапуска панели.
+i18n = importlib.reload(i18n)
 core = importlib.reload(core)
 sources = importlib.reload(sources)
 keys = importlib.reload(keys)
@@ -78,6 +80,7 @@ class apt_manager_main:
             'reboot': core.reboot_required(),
             'last_update': core.last_update_time(),
             'kernel': os.uname().release,
+            'lang': i18n.current(),
         })
 
     @guarded
