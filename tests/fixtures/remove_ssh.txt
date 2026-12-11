@@ -1,0 +1,10 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following package was automatically installed and is no longer required:
+  openssh-sftp-server
+Use 'apt autoremove' to remove it.
+The following packages will be REMOVED:
+  openssh-server
+0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.
+Remv openssh-server [1:9.6p1-3ubuntu13.20]

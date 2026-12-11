@@ -1,0 +1,270 @@
+# coding: utf-8
+# -----------------------------
+# APT Manager для aaPanel: обновления, установка и удаление пакетов apt
+# Author: Erney White
+# -----------------------------
+import json
+import os
+import re
+import sys
+
+PLUGIN_DIR = '/www/server/panel/plugin/apt_manager'
+if PLUGIN_DIR not in sys.path:
+    sys.path.insert(0, PLUGIN_DIR)
+
+import apt_core as core  # noqa: E402
+
+
+def ok(data=None, msg=''):
+    return {'status': True, 'msg': msg, 'data': data}
+
+
+def err(msg):
+    return {'status': False, 'msg': msg}
+
+
+def arg(get, name, default=None):
+    value = getattr(get, name, default)
+    return default if value is None else value
+
+
+def arg_bool(get, name):
+    return str(arg(get, name, '')).lower() in ('1', 'true', 'on', 'yes')
+
+
+def arg_packages(get):
+    raw = arg(get, 'packages', '')
+    if isinstance(raw, str) and raw.strip().startswith('['):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raise core.AptError('Неверный список пакетов')
+    return core.check_packages(raw)
+
+
+def guarded(fn):
+    """Ошибки apt показываем пользователю текстом, а не трейсбеком панели."""
+    def wrapper(self, get):
+        try:
+            return fn(self, get)
+        except core.AptError as e:
+            return err(str(e))
+    wrapper.__name__ = fn.__name__
+    return wrapper
+
+
+class apt_manager_main:
+
+    def __init__(self):
+        os.makedirs(core.JOBS_DIR, mode=0o700, exist_ok=True)
+
+    # ------------------------------------------------------------ состояние
+
+    @guarded
+    def get_status(self, get):
+        return ok({
+            'busy': core.apt_busy(),
+            'running_job': core.running_job(),
+            'reboot': core.reboot_required(),
+            'last_update': core.last_update_time(),
+            'kernel': os.uname().release,
+        })
+
+    @guarded
+    def get_updates(self, get):
+        code, out, e = core.run(['apt', 'list', '--upgradable'], timeout=60)
+        if code != 0:
+            return err('apt list завершился с ошибкой: ' + (e or out).strip()[-300:])
+        items = core.parse_upgradable(out)
+        sim = core.simulate('upgrade') or {}
+        held = set(self._held())
+        for it in items:
+            it['held'] = it['name'] in held
+        return ok({
+            'packages': items,
+            'kept_back': sim.get('kept_back', []),
+            'phasing': sim.get('phasing', []),
+            'autoremove': sim.get('no_longer_required', []),
+            'last_update': core.last_update_time(),
+        })
+
+    # ------------------------------------------------------------ действия
+
+    def _packages_for(self, action, get):
+        if action in ('install', 'upgrade_pkgs', 'remove', 'purge'):
+            return arg_packages(get)
+        return []
+
+    @guarded
+    def simulate_action(self, get):
+        action = arg(get, 'action', '')
+        if action not in core.ACTIONS:
+            return err('Неизвестное действие')
+        packages = self._packages_for(action, get)
+        sim = core.simulate(action, packages, arg_bool(get, 'recommends'))
+        if sim is None:
+            return ok({'no_simulation': True, 'action': action, 'title': core.ACTIONS[action]})
+        sim['action'] = action
+        sim['title'] = core.ACTIONS[action]
+        return ok(sim)
+
+    @guarded
+    def run_action(self, get):
+        action = arg(get, 'action', '')
+        if action not in core.ACTIONS:
+            return err('Неизвестное действие')
+        packages = self._packages_for(action, get)
+        recommends = arg_bool(get, 'recommends')
+        # Интерфейсу не доверяем: перед запуском повторяем симуляцию и проверки на сервере
+        sim = core.simulate(action, packages, recommends)
+        if sim is not None:
+            if sim['errors']:
+                return err('apt не может выполнить операцию: ' + '; '.join(sim['errors'])[:500])
+            if sim['blocks']:
+                return err(' '.join(sim['blocks']))
+        job_id = core.start_job(action, packages, recommends)
+        core.cleanup_jobs()
+        return ok({'id': job_id})
+
+    @guarded
+    def job_log(self, get):
+        job_id = arg(get, 'id', '')
+        try:
+            offset = int(arg(get, 'offset', 0))
+        except ValueError:
+            offset = 0
+        state = core.job_state(job_id)
+        text, new_offset = core.job_log(job_id, offset)
+        data = {'job': state, 'text': text, 'offset': new_offset}
+        if state['status'] != 'running' and state['action'] in core.CHANGING_ACTIONS:
+            data['results'] = core.job_results(job_id)
+        return ok(data)
+
+    @guarded
+    def job_list(self, get):
+        return ok(core.list_jobs())
+
+    @guarded
+    def restart_service(self, get):
+        job_id = arg(get, 'id', '')
+        service = arg(get, 'service', '')
+        if not core.SERVICE_RE.match(service):
+            return err('Неверное имя службы')
+        # Перезапускаем только то, что needrestart назвал после этой задачи
+        if service not in core.job_results(job_id)['services']:
+            return err('Эта служба не значится в списке на перезапуск')
+        code, out, e = core.run(['systemctl', 'restart', service], timeout=90)
+        if code != 0:
+            return err('Не удалось перезапустить %s: %s' % (service, (e or out).strip()[-300:]))
+        return ok(msg='%s перезапущена' % service)
+
+    # ------------------------------------------------------------ пакеты
+
+    @guarded
+    def search(self, get):
+        query = arg(get, 'q', '').strip()
+        if not core.SEARCH_RE.match(query):
+            return err('Запрос: от 2 до 64 символов, латиница, цифры, + . -')
+        cmd = ['apt-cache', 'search']
+        if arg_bool(get, 'names_only'):
+            cmd.append('--names-only')
+        code, out, e = core.run(cmd + query.split(), timeout=60)
+        if code != 0:
+            return err('apt-cache search: ' + (e or out).strip()[-300:])
+        items = core.parse_search(out)
+        # точное совпадение имени поднимаем наверх
+        items.sort(key=lambda it: (it['name'] != query, not it['name'].startswith(query), it['name']))
+        self._annotate(items)
+        return ok(items)
+
+    def _annotate(self, items):
+        if not items:
+            return
+        _, out, _ = core.run(['apt-cache', 'policy'] + [it['name'] for it in items], timeout=60)
+        policy = core.parse_policy(out)
+        held = set(self._held())
+        for it in items:
+            p = policy.get(it['name'], {})
+            it['installed'] = p.get('installed')
+            it['candidate'] = p.get('candidate')
+            it['held'] = it['name'] in held
+            it['panel_conflict'] = bool(core.PANEL_CONFLICT_RE.match(it['name']))
+
+    @guarded
+    def pkg_info(self, get):
+        name = core.check_packages([arg(get, 'name', '')])[0]
+        code, out, e = core.run(['apt-cache', 'show', '--no-all-versions', name], timeout=30)
+        if code != 0 or not out.strip():
+            return err('Пакет не найден: ' + name)
+        info, key = {}, None
+        for line in out.split('\n\n')[0].splitlines():
+            if line.startswith(' ') and key:
+                info[key] += '\n' + (line[1:] if line.strip() != '.' else '')
+            elif ':' in line:
+                key, _, value = line.partition(':')
+                info[key] = value.strip()
+        item = {'name': name}
+        self._annotate([item])
+        item.update({k: info.get(k, '') for k in (
+            'Version', 'Section', 'Installed-Size', 'Depends', 'Recommends', 'Homepage')})
+        item['description'] = info.get('Description') or info.get('Description-en', '')
+        return ok(item)
+
+    def _held(self):
+        _, out, _ = core.run(['apt-mark', 'showhold'], timeout=30)
+        return [l.strip() for l in out.splitlines() if l.strip()]
+
+    @guarded
+    def held_list(self, get):
+        items = [{'name': n} for n in self._held()]
+        self._annotate(items)
+        return ok(items)
+
+    def _mark(self, get, what):
+        packages = arg_packages(get)
+        busy = core.apt_busy()
+        if busy:
+            return err(busy['text'])
+        code, out, e = core.run(['apt-mark', what] + packages, timeout=60)
+        if code != 0:
+            return err('apt-mark %s: %s' % (what, (e or out).strip()[-300:]))
+        return ok(msg=out.strip())
+
+    @guarded
+    def hold(self, get):
+        return self._mark(get, 'hold')
+
+    @guarded
+    def unhold(self, get):
+        return self._mark(get, 'unhold')
+
+    # ------------------------------------------------------------ unattended-upgrades
+
+    @guarded
+    def auto_status(self, get):
+        _, enabled, _ = core.run(['systemctl', 'is-enabled', 'unattended-upgrades'], timeout=10)
+        _, active, _ = core.run(['systemctl', 'is-active', 'unattended-upgrades'], timeout=10)
+        _, dump, _ = core.run(['apt-config', 'dump', 'APT::Periodic'], timeout=10)
+        periodic = {}
+        for line in dump.splitlines():
+            m = re.match(r'^APT::Periodic::(\S+) "([^"]*)";', line)
+            if m:
+                periodic[m.group(1)] = m.group(2)
+        log_path = '/var/log/unattended-upgrades/unattended-upgrades.log'
+        tail = ''
+        try:
+            with open(log_path, 'rb') as f:
+                f.seek(0, 2)
+                size = f.tell()
+                f.seek(max(0, size - 16 * 1024))
+                tail = f.read().decode('utf-8', 'replace')
+                tail = '\n'.join(tail.splitlines()[-60:])
+        except (OSError, IOError):
+            pass
+        return ok({
+            'installed': os.path.exists('/usr/bin/unattended-upgrade'),
+            'enabled': enabled.strip(),
+            'active': active.strip(),
+            'periodic': periodic,
+            'log': tail,
+        })

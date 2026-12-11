@@ -1,0 +1,172 @@
+# Тесты разбора вывода apt и проверок. Файлы в fixtures/ сняты с сервера (Ubuntu 24.04, apt 2.8.4),
+# кроме synthetic_*: на сервере не было обновлений, их формат взят из вывода apt 2.8.
+# Запуск: python3 -m unittest discover -s tests
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'apt_manager'))
+
+import apt_core as core  # noqa: E402
+
+
+def fx(name):
+    with open(os.path.join(HERE, 'fixtures', name), encoding='utf-8') as f:
+        return f.read()
+
+
+class PackageNames(unittest.TestCase):
+
+    def test_valid(self):
+        self.assertEqual(core.check_packages('ncdu htop,libc6:i386 g++'),
+                         ['ncdu', 'htop', 'libc6:i386', 'g++'])
+
+    def test_dedup(self):
+        self.assertEqual(core.check_packages(['ncdu', 'ncdu']), ['ncdu'])
+
+    def test_rejects_injection_and_options(self):
+        for bad in ['ncdu;rm', '-o', '--purge', '$(id)', 'a`b`', 'Upper', '../x', 'a|b']:
+            with self.assertRaises(core.AptError, msg=bad):
+                core.check_packages([bad])
+
+    def test_empty(self):
+        with self.assertRaises(core.AptError):
+            core.check_packages('  ')
+
+
+class Parsers(unittest.TestCase):
+
+    def test_upgradable(self):
+        items = core.parse_upgradable(fx('synthetic_upgradable.txt'))
+        self.assertEqual([i['name'] for i in items], ['openssl', 'curl', 'libc6'])
+        self.assertTrue(items[0]['security'])
+        self.assertFalse(items[1]['security'])
+        self.assertEqual(items[0]['old'], '3.0.13-0ubuntu3.18')
+        self.assertEqual(items[0]['new'], '3.0.13-0ubuntu3.19')
+
+    def test_upgradable_empty_real(self):
+        self.assertEqual(core.parse_upgradable(fx('upgradable.txt')), [])
+
+    def test_upgrade_kept_back_and_phasing(self):
+        sim = core.parse_simulation(fx('synthetic_upgrade_kept.txt'))
+        self.assertEqual(sim['kept_back'], ['linux-generic', 'linux-headers-generic'])
+        self.assertEqual(sim['phasing'], ['libfoo1', 'foo-tools'])
+        self.assertEqual(sim['no_longer_required'], ['linux-headers-6.8.0-140', 'linux-headers-6.8.0-140-generic'])
+        self.assertEqual([p['name'] for p in sim['upgrade']], ['openssl'])
+        self.assertEqual(sim['upgrade'][0]['old'], '3.0.13-0ubuntu3.18')
+        self.assertEqual(sim['not_upgraded'], 4)
+
+    def test_install_new_with_deps(self):
+        sim = core.parse_simulation(fx('certbot_nginx.txt'))
+        names = [p['name'] for p in sim['install']]
+        self.assertEqual(len(names), 11)
+        self.assertIn('nginx', names)
+        self.assertEqual(sim['upgrade'], [])
+        nginx = [p for p in sim['install'] if p['name'] == 'nginx'][0]
+        self.assertEqual(nginx['new'], '1.24.0-2ubuntu7.21')
+        self.assertIn('noble-security', nginx['source'])
+
+    def test_remove_and_purge(self):
+        sim = core.parse_simulation(fx('remove_ssh.txt'))
+        self.assertEqual([p['name'] for p in sim['remove']], ['openssh-server'])
+        self.assertEqual(sim['no_longer_required'], ['openssh-sftp-server'])
+        sim = core.parse_simulation(fx('purge_missing.txt'))
+        self.assertEqual([p['name'] for p in sim['purge']], ['ncdu'])
+
+    def test_nothing_to_do(self):
+        sim = core.parse_simulation(fx('install.txt'))
+        self.assertEqual(sim['install'] + sim['upgrade'] + sim['remove'], [])
+        self.assertEqual(sim['errors'], [])
+
+    def test_errors(self):
+        sim = core.parse_simulation(fx('missing.txt'))
+        self.assertEqual(sim['errors'], ['Unable to locate package nosuchpackage-xyz'])
+
+    def test_policy(self):
+        p = core.parse_policy(fx('policy.txt'))
+        self.assertEqual(p['openssl']['installed'], '3.0.13-0ubuntu3.18')
+        self.assertEqual(p['ncdu']['candidate'], '1.19-0.1')
+        self.assertNotIn('nosuchpackage-xyz', p)
+
+    def test_search(self):
+        self.assertEqual(core.parse_search(fx('search.txt')),
+                         [{'name': 'ncdu', 'desc': 'ncurses disk usage viewer'}])
+
+    def test_needrestart(self):
+        nr = core.parse_needrestart(fx('synthetic_needrestart.txt'))
+        self.assertEqual(nr['services'], ['cron.service', 'ssh.service'])
+        self.assertTrue(nr['kernel_reboot'])
+        # needrestart не установлен: в файле только ошибка оболочки
+        self.assertEqual(core.parse_needrestart(fx('needrestart.txt')),
+                         {'services': [], 'kernel_reboot': False})
+
+
+class Guards(unittest.TestCase):
+
+    def test_panel_conflict_blocked(self):
+        blocks = core.check_guards(core.parse_simulation(fx('certbot_nginx.txt')))
+        self.assertEqual(len(blocks), 1)
+        self.assertIn('nginx', blocks[0])
+        self.assertIn('nginx-common', blocks[0])
+
+    def test_panel_conflict_regex(self):
+        for name in ['nginx', 'nginx-common', 'libnginx-mod-http-geoip', 'php8.3-cli', 'php-fpm',
+                     'apache2', 'mariadb-server', 'mysql-server-8.0', 'redis-server']:
+            self.assertTrue(core.PANEL_CONFLICT_RE.match(name), name)
+        for name in ['python3-certbot-nginx', 'phpmyadmin-ish', 'redis-tools', 'ncdu', 'mysql-common']:
+            self.assertFalse(core.PANEL_CONFLICT_RE.match(name), name)
+
+    def test_upgrade_of_installed_conflict_package_allowed(self):
+        sim = {'install': [], 'upgrade': [{'name': 'nginx'}], 'remove': [], 'purge': []}
+        self.assertEqual(core.check_guards(sim), [])
+
+    def test_critical_removal_blocked(self):
+        blocks = core.check_guards(core.parse_simulation(fx('remove_ssh.txt')))
+        self.assertEqual(len(blocks), 1)
+        self.assertIn('openssh-server', blocks[0])
+
+    def test_running_kernel_removal_blocked(self):
+        rel = os.uname().release
+        sim = {'install': [], 'upgrade': [], 'remove': [{'name': 'linux-image-' + rel}], 'purge': []}
+        self.assertEqual(len(core.check_guards(sim)), 1)
+
+    def test_plain_purge_allowed(self):
+        self.assertEqual(core.check_guards(core.parse_simulation(fx('purge_missing.txt'))), [])
+
+
+class Commands(unittest.TestCase):
+
+    def test_install_no_recommends_by_default(self):
+        cmd = core.build_command('install', ['ncdu'])
+        self.assertEqual(cmd[:2], ['apt-get', '-y'])
+        self.assertIn('--no-install-recommends', cmd)
+        self.assertEqual(cmd[-1], 'ncdu')
+        self.assertNotIn('--no-install-recommends', core.build_command('install', ['ncdu'], recommends=True))
+
+    def test_keeps_configs(self):
+        cmd = core.build_command('upgrade')
+        self.assertIn('Dpkg::Options::=--force-confold', cmd)
+
+    def test_simulation_has_no_yes(self):
+        sim = core.build_simulation('upgrade_pkgs', ['openssl'])
+        self.assertNotIn('-y', sim)
+        self.assertIn('-s', sim)
+        self.assertEqual(sim[-2:], ['--only-upgrade', 'openssl'])
+
+    def test_no_simulation_for_update_and_repair(self):
+        self.assertIsNone(core.build_simulation('update'))
+        self.assertIsNone(core.build_simulation('dpkg_repair'))
+
+    def test_unknown_action(self):
+        with self.assertRaises(core.AptError):
+            core.build_command('dist-upgrade')
+
+    def test_job_id_validated(self):
+        for bad in ['../etc', '20261211-150000-zzzz', '', None]:
+            with self.assertRaises(core.AptError):
+                core._job_dir(bad)
+
+
+if __name__ == '__main__':
+    unittest.main()

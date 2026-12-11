@@ -1,0 +1,14 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  nginx-common
+Suggested packages:
+  fcgiwrap nginx-doc
+The following NEW packages will be installed:
+  nginx nginx-common
+0 upgraded, 2 newly installed, 0 to remove and 0 not upgraded.
+Inst nginx-common (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [all])
+Inst nginx (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])
+Conf nginx-common (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [all])
+Conf nginx (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])

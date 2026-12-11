@@ -1,0 +1,568 @@
+# coding: utf-8
+"""Работа с apt для плагина APT Manager: разбор вывода, проверки, фоновые задачи.
+
+Модуль не зависит от aaPanel, поэтому его можно тестировать отдельно (tests/).
+Все команды запускаются списком аргументов, без shell: имена пакетов из
+интерфейса проходят проверку PKG_RE и только потом попадают в apt.
+"""
+import json
+import os
+import re
+import secrets
+import shlex
+import subprocess
+import time
+
+DATA_DIR = '/www/server/panel/data/apt_manager'
+JOBS_DIR = DATA_DIR + '/jobs'
+UNIT_PREFIX = 'apt-manager-'
+
+# Имя пакета Debian плюс необязательная архитектура (libc6:i386)
+PKG_RE = re.compile(r'^[a-z0-9][a-z0-9+.\-]{0,127}(:[a-z0-9]+)?$')
+SEARCH_RE = re.compile(r'^[a-zA-Z0-9+.\- ]{2,64}$')
+SERVICE_RE = re.compile(r'^[a-zA-Z0-9@._:\-]{1,128}\.service$')
+
+APT_ENV = {
+    'DEBIAN_FRONTEND': 'noninteractive',
+    # needrestart только перечисляет службы, сам ничего не перезапускает
+    'NEEDRESTART_MODE': 'l',
+    'LC_ALL': 'C.UTF-8',
+    'LANG': 'C.UTF-8',
+}
+
+APT_OPTS = [
+    '-o', 'APT::Color=0',
+    '-o', 'Dpkg::Progress-Fancy=0',
+    '-o', 'Dpkg::Use-Pty=0',
+    '-o', 'DPkg::Lock::Timeout=120',
+    # Изменённые конфиги не трогаем: оставляем свои, новые версии apt кладёт рядом как .dpkg-dist
+    '-o', 'Dpkg::Options::=--force-confdef',
+    '-o', 'Dpkg::Options::=--force-confold',
+]
+
+SIM_OPTS = ['-s', '-o', 'Debug::NoLocking=1', '-o', 'APT::Color=0']
+
+# Новые установки этих пакетов конфликтуют с тем, что собирает и запускает aaPanel
+# (порты 80/443/3306, свои пути и init-скрипты). Обновлять уже установленные можно.
+PANEL_CONFLICT_RE = re.compile(
+    r'^(nginx|nginx-.+|libnginx-mod-.+|apache2|apache2-.+|libapache2-mod-.+|'
+    r'mysql-server.*|mysql-client.*|mariadb-.+|php[0-9.]*|php[0-9.]*-.+|'
+    r'redis-server|pure-ftpd.*|proftpd.*|vsftpd)$'
+)
+
+# Удаление этих пакетов может оставить сервер без доступа или без загрузки
+CRITICAL_PACKAGES = {
+    'openssh-server', 'openssh-sftp-server', 'sudo', 'apt', 'dpkg', 'systemd',
+    'systemd-sysv', 'libc6', 'bash', 'coreutils', 'login', 'passwd',
+    'ubuntu-minimal', 'netplan.io', 'systemd-resolved', 'ca-certificates',
+}
+
+ACTIONS = {
+    'update':       'Обновление списков пакетов',
+    'upgrade':      'Обновление всех пакетов',
+    'upgrade_pkgs': 'Обновление выбранных пакетов',
+    'install':      'Установка',
+    'remove':       'Удаление',
+    'purge':        'Удаление с конфигами',
+    'autoremove':   'Удаление ненужных зависимостей',
+    'dpkg_repair':  'Починка dpkg',
+}
+# Действия, после которых имеет смысл проверить autoremove и needrestart
+CHANGING_ACTIONS = {'upgrade', 'upgrade_pkgs', 'install', 'remove', 'purge', 'autoremove', 'dpkg_repair'}
+
+
+class AptError(Exception):
+    pass
+
+
+def run(cmd, timeout=120, env_extra=None):
+    """Запускает команду без shell, возвращает (код, stdout, stderr)."""
+    env = dict(os.environ)
+    env.update(APT_ENV)
+    if env_extra:
+        env.update(env_extra)
+    try:
+        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=timeout, env=env)
+    except FileNotFoundError:
+        return 127, '', 'command not found: ' + cmd[0]
+    except subprocess.TimeoutExpired:
+        return 124, '', 'timeout'
+    return (p.returncode, p.stdout.decode('utf-8', 'replace'),
+            p.stderr.decode('utf-8', 'replace'))
+
+
+def check_packages(packages):
+    """Проверяет имена пакетов. Возвращает список или бросает AptError."""
+    if isinstance(packages, str):
+        packages = [p for p in re.split(r'[\s,]+', packages) if p]
+    if not packages:
+        raise AptError('Не выбрано ни одного пакета')
+    if len(packages) > 200:
+        raise AptError('Слишком много пакетов за раз')
+    bad = [p for p in packages if not PKG_RE.match(p)]
+    if bad:
+        raise AptError('Недопустимое имя пакета: ' + ', '.join(bad[:5]))
+    # порядок сохраняем, дубли убираем
+    return list(dict.fromkeys(packages))
+
+
+# ---------------------------------------------------------------- разбор вывода
+
+UPGRADABLE_RE = re.compile(
+    r'^(?P<name>[^/\s]+)/(?P<suites>\S+)\s+(?P<new>\S+)\s+(?P<arch>\S+)'
+    r'(?:\s+\[upgradable from:\s+(?P<old>[^\]]+)\])?'
+)
+
+
+def parse_upgradable(text):
+    """Разбирает `apt list --upgradable`."""
+    result = []
+    for line in text.splitlines():
+        m = UPGRADABLE_RE.match(line.strip())
+        if not m or m.group('old') is None:
+            continue
+        suites = m.group('suites').split(',')
+        result.append({
+            'name': m.group('name'),
+            'new': m.group('new'),
+            'old': m.group('old').strip(),
+            'arch': m.group('arch'),
+            'suites': suites,
+            'security': any(s.endswith('-security') for s in suites),
+        })
+    return result
+
+
+SECTION_RE = re.compile(r'^The following (?P<what>.+?):\s*$')
+
+
+def parse_sections(text):
+    """Разбирает блоки apt вида «The following packages ...:» и пакеты под ними."""
+    sections = {}
+    current = None
+    for line in text.splitlines():
+        m = SECTION_RE.match(line)
+        if m:
+            current = m.group('what')
+            sections[current] = []
+            continue
+        if current and line.startswith('  '):
+            sections[current].extend(line.split())
+        else:
+            current = None
+    return sections
+
+
+def section(sections, *needles):
+    """Ищет блок, в заголовке которого есть все подстроки (apt меняет формулировки между версиями)."""
+    for title, pkgs in sections.items():
+        if all(n in title for n in needles):
+            return pkgs
+    return []
+
+
+INST_RE = re.compile(r'^Inst (?P<name>\S+)(?: \[(?P<old>[^\]]+)\])? \((?P<new>\S+)(?: (?P<src>[^\[\)]*?))?(?: \[(?P<arch>[^\]]+)\])?\)')
+REMV_RE = re.compile(r'^(?P<op>Remv|Purg) (?P<name>\S+)(?: \[(?P<ver>[^\]]+)\])?')
+SIZE_DL_RE = re.compile(r'^Need to get (?P<size>[\d.,]+ [kMG]?B)')
+SIZE_DISK_RE = re.compile(r'^After this operation, (?P<size>[\d.,]+ [kMG]?B) (?P<dir>of additional disk space will be used|disk space will be freed)')
+SUMMARY_RE = re.compile(r'^(?P<up>\d+) upgraded, (?P<new>\d+) newly installed, (?P<rm>\d+) to remove and (?P<held>\d+) not upgraded')
+
+
+def parse_simulation(text):
+    """Разбирает `apt-get -s ...`: что поставится, обновится и удалится."""
+    res = {'install': [], 'upgrade': [], 'remove': [], 'purge': [],
+           'download': None, 'disk': None, 'disk_freed': False,
+           'not_upgraded': 0, 'errors': []}
+    for line in text.splitlines():
+        m = INST_RE.match(line)
+        if m:
+            item = {'name': m.group('name'), 'new': m.group('new'),
+                    'old': m.group('old'), 'source': (m.group('src') or '').strip()}
+            res['upgrade' if m.group('old') else 'install'].append(item)
+            continue
+        m = REMV_RE.match(line)
+        if m:
+            res['purge' if m.group('op') == 'Purg' else 'remove'].append(
+                {'name': m.group('name'), 'old': m.group('ver')})
+            continue
+        m = SIZE_DL_RE.match(line)
+        if m:
+            res['download'] = m.group('size')
+            continue
+        m = SIZE_DISK_RE.match(line)
+        if m:
+            res['disk'] = m.group('size')
+            res['disk_freed'] = 'freed' in m.group('dir')
+            continue
+        m = SUMMARY_RE.match(line)
+        if m:
+            res['not_upgraded'] = int(m.group('held'))
+            continue
+        if line.startswith('E: '):
+            res['errors'].append(line[3:])
+    sec = parse_sections(text)
+    res['kept_back'] = section(sec, 'kept back')
+    res['phasing'] = section(sec, 'phasing')
+    res['no_longer_required'] = section(sec, 'no longer required')
+    return res
+
+
+def parse_needrestart(text):
+    """Разбирает `needrestart -b`: службы на перезапуск и состояние ядра."""
+    services, kernel = [], None
+    for line in text.splitlines():
+        if line.startswith('NEEDRESTART-SVC:'):
+            services.append(line.split(':', 1)[1].strip())
+        elif line.startswith('NEEDRESTART-KSTA:'):
+            # 1 = ядро актуально, 2 = ABI-совместимое обновление, 3 = нужна перезагрузка
+            try:
+                kernel = int(line.split(':', 1)[1].strip())
+            except ValueError:
+                pass
+    return {'services': services, 'kernel_reboot': kernel is not None and kernel > 1}
+
+
+def parse_policy(text):
+    """Разбирает `apt-cache policy a b c`: установленная и доступная версии."""
+    result, name = {}, None
+    for line in text.splitlines():
+        if line and not line.startswith(' ') and line.endswith(':'):
+            name = line[:-1]
+            result[name] = {'installed': None, 'candidate': None}
+        elif name and line.strip().startswith('Installed:'):
+            v = line.split(':', 1)[1].strip()
+            result[name]['installed'] = None if v == '(none)' else v
+        elif name and line.strip().startswith('Candidate:'):
+            v = line.split(':', 1)[1].strip()
+            result[name]['candidate'] = None if v == '(none)' else v
+    return result
+
+
+def parse_search(text, limit=100):
+    items = []
+    for line in text.splitlines():
+        name, sep, desc = line.partition(' - ')
+        if sep and PKG_RE.match(name.strip()):
+            items.append({'name': name.strip(), 'desc': desc.strip()})
+        if len(items) >= limit:
+            break
+    return items
+
+
+# ---------------------------------------------------------------- проверки
+
+def running_kernel_packages():
+    rel = os.uname().release
+    return {'linux-image-' + rel, 'linux-modules-' + rel, 'linux-modules-extra-' + rel,
+            'linux-headers-' + rel}
+
+
+def check_guards(sim, allow_panel_conflicts=False):
+    """Возвращает список блокирующих причин по результату симуляции."""
+    blocks = []
+    if not allow_panel_conflicts:
+        conflicts = [p['name'] for p in sim['install'] if PANEL_CONFLICT_RE.match(p['name'].split(':')[0])]
+        if conflicts:
+            blocks.append('Пакеты конфликтуют с программами, которые ставит aaPanel '
+                          '(свои nginx, Apache, MySQL, PHP и т. п.): ' + ', '.join(conflicts)
+                          + '. Ставьте их через магазин приложений панели.')
+    removing = {p['name'].split(':')[0] for p in sim['remove'] + sim['purge']}
+    critical = sorted(removing & (CRITICAL_PACKAGES | running_kernel_packages()))
+    if critical:
+        blocks.append('apt собирается удалить системные пакеты: ' + ', '.join(critical)
+                      + '. Это может оставить сервер без доступа. Такое делайте вручную в консоли.')
+    return blocks
+
+
+# ---------------------------------------------------------------- команды
+
+def build_command(action, packages=None, recommends=False):
+    """Собирает команду apt-get для действия. packages уже проверены check_packages."""
+    packages = packages or []
+    if action == 'update':
+        return ['apt-get', 'update'] + APT_OPTS[:6]
+    if action == 'upgrade':
+        return ['apt-get', '-y'] + APT_OPTS + ['upgrade']
+    if action == 'upgrade_pkgs':
+        # --only-upgrade: не ставит пакет, если его нет; новые зависимости при этом подтянет
+        return ['apt-get', '-y'] + APT_OPTS + ['install', '--only-upgrade'] + packages
+    if action == 'install':
+        rec = [] if recommends else ['--no-install-recommends']
+        return ['apt-get', '-y'] + APT_OPTS + ['install'] + rec + packages
+    if action == 'remove':
+        return ['apt-get', '-y'] + APT_OPTS + ['remove'] + packages
+    if action == 'purge':
+        return ['apt-get', '-y'] + APT_OPTS + ['purge'] + packages
+    if action == 'autoremove':
+        return ['apt-get', '-y'] + APT_OPTS + ['autoremove']
+    if action == 'dpkg_repair':
+        return ['dpkg', '--configure', '-a', '--force-confdef', '--force-confold']
+    raise AptError('Неизвестное действие: ' + str(action))
+
+
+def build_simulation(action, packages=None, recommends=False):
+    """Та же операция, но в режиме симуляции (-s). Для update и dpkg_repair симуляции нет."""
+    cmd = build_command(action, packages, recommends)
+    if cmd[0] != 'apt-get' or action == 'update':
+        return None
+    rest = [a for a in cmd[1:] if a != '-y']
+    return ['apt-get'] + SIM_OPTS + rest
+
+
+def simulate(action, packages=None, recommends=False, allow_panel_conflicts=False):
+    cmd = build_simulation(action, packages, recommends)
+    if cmd is None:
+        return None
+    code, out, err = run(cmd, timeout=120)
+    sim = parse_simulation(out + '\n' + err)
+    if code != 0 and not sim['errors']:
+        sim['errors'].append((err or out).strip().splitlines()[-1] if (err or out).strip() else 'apt-get завершился с кодом %d' % code)
+    sim['blocks'] = check_guards(sim, allow_panel_conflicts)
+    return sim
+
+
+# ---------------------------------------------------------------- состояние системы
+
+LOCK_FILES = ['/var/lib/dpkg/lock-frontend', '/var/lib/dpkg/lock',
+              '/var/lib/apt/lists/lock', '/var/cache/apt/archives/lock']
+APT_PROC_NAMES = {'apt', 'apt-get', 'aptitude', 'dpkg', 'unattended-upgr', 'unattended-upgrade',
+                  'packagekitd', 'apt.systemd.dai', 'http', 'gpgv', 'store'}
+# Эти процессы висят постоянно и блокировку не держат
+IDLE_CMD_MARKERS = ('unattended-upgrade-shutdown', 'packagekitd')
+
+
+def locked_files():
+    """Какие блокировки apt/dpkg сейчас заняты. dpkg и apt берут их через fcntl."""
+    import fcntl
+    busy = []
+    for path in LOCK_FILES:
+        try:
+            fd = os.open(path, os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(fd, fcntl.LOCK_UN)
+        except OSError:
+            busy.append(path)
+        finally:
+            os.close(fd)
+    return busy
+
+
+def lock_holders():
+    """Какие процессы сейчас работают с apt/dpkg (по /proc, без внешних утилит)."""
+    holders = []
+    for pid in os.listdir('/proc'):
+        if not pid.isdigit():
+            continue
+        try:
+            with open('/proc/%s/comm' % pid) as f:
+                comm = f.read().strip()
+            if comm not in APT_PROC_NAMES:
+                continue
+            with open('/proc/%s/cmdline' % pid, 'rb') as f:
+                cmdline = f.read().replace(b'\0', b' ').decode('utf-8', 'replace').strip()
+        except (OSError, IOError):
+            continue
+        if any(m in cmdline for m in IDLE_CMD_MARKERS):
+            continue
+        holders.append({'pid': int(pid), 'name': comm, 'cmd': cmdline[:200]})
+    return holders
+
+
+def apt_busy():
+    """None, если apt свободен, иначе описание, кто его занял."""
+    locks = locked_files()
+    if not locks:
+        return None
+    holders = lock_holders()
+    who = '; '.join('%s (pid %d)' % (h['name'], h['pid']) for h in holders[:3]) or 'неизвестный процесс'
+    return {'locks': locks, 'holders': holders, 'text': 'apt занят: ' + who}
+
+
+def reboot_required():
+    if not os.path.exists('/var/run/reboot-required'):
+        return None
+    pkgs = []
+    try:
+        with open('/var/run/reboot-required.pkgs') as f:
+            pkgs = sorted({l.strip() for l in f if l.strip()})
+    except (OSError, IOError):
+        pass
+    return {'packages': pkgs}
+
+
+def last_update_time():
+    """Когда последний раз обновлялись списки пакетов (по самому свежему InRelease)."""
+    best = 0
+    base = '/var/lib/apt/lists'
+    try:
+        for name in os.listdir(base):
+            if name.endswith('InRelease') or name.endswith('_Release'):
+                best = max(best, os.path.getmtime(os.path.join(base, name)))
+    except OSError:
+        return None
+    return int(best) or None
+
+
+# ---------------------------------------------------------------- фоновые задачи
+
+def _job_dir(job_id):
+    if not re.match(r'^\d{8}-\d{6}-[0-9a-f]{4}$', job_id or ''):
+        raise AptError('Неверный id задачи')
+    return os.path.join(JOBS_DIR, job_id)
+
+
+def _read(path, default=''):
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except (OSError, IOError):
+        return default
+
+
+def _write_json(path, data):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def unit_active(job_id):
+    code, out, _ = run(['systemctl', 'is-active', UNIT_PREFIX + job_id], timeout=10)
+    return out.strip() in ('active', 'activating', 'deactivating')
+
+
+def job_state(job_id):
+    d = _job_dir(job_id)
+    meta = json.loads(_read(os.path.join(d, 'meta.json'), '{}') or '{}')
+    if not meta:
+        raise AptError('Задача не найдена')
+    code = _read(os.path.join(d, 'exitcode')).strip()
+    if code:
+        meta['status'] = 'done' if code == '0' else 'failed'
+        meta['exit_code'] = int(code) if code.lstrip('-').isdigit() else code
+        meta['finished'] = int(os.path.getmtime(os.path.join(d, 'exitcode')))
+    elif unit_active(job_id):
+        meta['status'] = 'running'
+    else:
+        # служба завершилась, а код не записан: процесс убили или перезагрузили сервер
+        meta['status'] = 'lost'
+    return meta
+
+
+def running_job():
+    """Id задачи, которая выполняется сейчас, или None."""
+    if not os.path.isdir(JOBS_DIR):
+        return None
+    for job_id in sorted(os.listdir(JOBS_DIR), reverse=True)[:5]:
+        try:
+            if job_state(job_id)['status'] == 'running':
+                return job_id
+        except (AptError, ValueError):
+            continue
+    return None
+
+
+def start_job(action, packages=None, recommends=False):
+    """Запускает действие через systemd-run, чтобы оно не зависело от процесса панели."""
+    if action not in ACTIONS:
+        raise AptError('Неизвестное действие')
+    busy = running_job()
+    if busy:
+        raise AptError('Уже выполняется другая задача (%s)' % busy)
+    busy = apt_busy()
+    if busy:
+        raise AptError(busy['text'] + '. Подождите, пока он закончит.')
+    cmd = build_command(action, packages, recommends)
+
+    job_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
+    d = _job_dir(job_id)
+    os.makedirs(d, mode=0o700)
+    log = os.path.join(d, 'log')
+    lines = [
+        '#!/bin/bash',
+        'exec >>%s 2>&1' % shlex.quote(log),
+        ' '.join('export %s=%s' % (k, shlex.quote(v)) for k, v in APT_ENV.items()),
+        'printf "%%s\\n" %s' % shlex.quote('$ ' + ' '.join(cmd)),
+        ' '.join(shlex.quote(c) for c in cmd),
+        'rc=$?',
+    ]
+    if action in CHANGING_ACTIONS:
+        lines += [
+            'apt-get -s -o Debug::NoLocking=1 -o APT::Color=0 autoremove > %s 2>&1'
+            % shlex.quote(os.path.join(d, 'autoremove.txt')),
+            'command -v needrestart >/dev/null && needrestart -b -r l > %s 2>&1'
+            % shlex.quote(os.path.join(d, 'needrestart.txt')),
+        ]
+    lines += [
+        'echo',
+        'echo "== exit code $rc"',
+        'echo $rc > %s' % shlex.quote(os.path.join(d, 'exitcode')),
+    ]
+    script = os.path.join(d, 'run.sh')
+    with open(script, 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+
+    _write_json(os.path.join(d, 'meta.json'), {
+        'id': job_id, 'action': action, 'title': ACTIONS[action],
+        'packages': packages or [], 'recommends': bool(recommends),
+        'command': ' '.join(cmd), 'started': int(time.time()),
+    })
+    code, out, err = run(['systemd-run', '--unit', UNIT_PREFIX + job_id, '--collect',
+                          '--description', 'APT Manager: ' + ACTIONS[action],
+                          '/bin/bash', script], timeout=20)
+    if code != 0:
+        with open(log, 'a') as f:
+            f.write('systemd-run не запустился: %s\n' % (err or out))
+        with open(os.path.join(d, 'exitcode'), 'w') as f:
+            f.write('-1\n')
+        raise AptError('Не удалось запустить задачу: ' + (err or out).strip())
+    return job_id
+
+
+def job_log(job_id, offset=0, limit=256 * 1024):
+    d = _job_dir(job_id)
+    path = os.path.join(d, 'log')
+    try:
+        with open(path, 'rb') as f:
+            f.seek(max(0, int(offset)))
+            chunk = f.read(limit)
+    except (OSError, IOError):
+        chunk = b''
+    return chunk.decode('utf-8', 'replace'), int(offset) + len(chunk)
+
+
+def job_results(job_id):
+    """Что выяснилось после задачи: autoremove, службы на перезапуск, перезагрузка."""
+    d = _job_dir(job_id)
+    auto = parse_simulation(_read(os.path.join(d, 'autoremove.txt')))
+    nr = parse_needrestart(_read(os.path.join(d, 'needrestart.txt')))
+    return {
+        'autoremove': [p['name'] for p in auto['remove']],
+        'services': nr['services'],
+        'kernel_reboot': nr['kernel_reboot'],
+        'reboot': reboot_required(),
+    }
+
+
+def list_jobs(limit=30):
+    if not os.path.isdir(JOBS_DIR):
+        return []
+    jobs = []
+    for job_id in sorted(os.listdir(JOBS_DIR), reverse=True)[:limit]:
+        try:
+            jobs.append(job_state(job_id))
+        except (AptError, ValueError):
+            continue
+    return jobs
+
+
+def cleanup_jobs(keep=100):
+    if not os.path.isdir(JOBS_DIR):
+        return
+    import shutil
+    for job_id in sorted(os.listdir(JOBS_DIR), reverse=True)[keep:]:
+        shutil.rmtree(os.path.join(JOBS_DIR, job_id), ignore_errors=True)

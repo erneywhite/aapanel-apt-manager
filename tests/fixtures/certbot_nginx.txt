@@ -1,0 +1,37 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  certbot nginx nginx-common python3-acme python3-certbot
+  python3-configargparse python3-icu python3-josepy python3-parsedatetime
+  python3-rfc3339
+Suggested packages:
+  python-certbot-doc python3-certbot-apache fcgiwrap nginx-doc python-acme-doc
+  python-certbot-nginx-doc
+The following NEW packages will be installed:
+  certbot nginx nginx-common python3-acme python3-certbot
+  python3-certbot-nginx python3-configargparse python3-icu python3-josepy
+  python3-parsedatetime python3-rfc3339
+0 upgraded, 11 newly installed, 0 to remove and 0 not upgraded.
+Inst nginx-common (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [all])
+Inst nginx (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])
+Inst python3-josepy (1.14.0-1 Ubuntu:24.04/noble [all])
+Inst python3-rfc3339 (1.1-4 Ubuntu:24.04/noble [all])
+Inst python3-acme (2.9.0-1 Ubuntu:24.04/noble [all])
+Inst python3-configargparse (1.7-1 Ubuntu:24.04/noble [all])
+Inst python3-parsedatetime (2.6-3 Ubuntu:24.04/noble [all])
+Inst python3-certbot (2.9.0-1 Ubuntu:24.04/noble [all])
+Inst certbot (2.9.0-1 Ubuntu:24.04/noble [all])
+Inst python3-certbot-nginx (2.9.0-1 Ubuntu:24.04/noble [all])
+Inst python3-icu (2.12-1build2 Ubuntu:24.04/noble [amd64])
+Conf nginx-common (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [all])
+Conf nginx (1.24.0-2ubuntu7.21 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])
+Conf python3-josepy (1.14.0-1 Ubuntu:24.04/noble [all])
+Conf python3-rfc3339 (1.1-4 Ubuntu:24.04/noble [all])
+Conf python3-acme (2.9.0-1 Ubuntu:24.04/noble [all])
+Conf python3-configargparse (1.7-1 Ubuntu:24.04/noble [all])
+Conf python3-parsedatetime (2.6-3 Ubuntu:24.04/noble [all])
+Conf python3-certbot (2.9.0-1 Ubuntu:24.04/noble [all])
+Conf certbot (2.9.0-1 Ubuntu:24.04/noble [all])
+Conf python3-certbot-nginx (2.9.0-1 Ubuntu:24.04/noble [all])
+Conf python3-icu (2.12-1build2 Ubuntu:24.04/noble [amd64])

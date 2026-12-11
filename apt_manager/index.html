@@ -1,0 +1,591 @@
+<style>
+/* Цвета берём из переменных панели: так плагин сам совпадает со светлой и тёмной темой и с акцентом */
+.aptm{
+  --a-bg:var(--color-bg-2,#fff);
+  --a-bg-soft:var(--color-bg-3,#f2f5f9);
+  --a-text:var(--color-text-base,#3a424d);
+  --a-text-strong:var(--color-text-1,#131313);
+  --a-muted:var(--color-text-3,#999);
+  --a-border:var(--color-border,#dcdfe6);
+  --a-accent:var(--color-primary,#20a53a);
+  --a-danger:var(--color-error,#e73a33);
+  --a-warn:var(--color-warning,#ffae45);
+  color:var(--a-text);background:var(--a-bg);font-size:13px;line-height:1.5;
+  padding:14px 18px 18px;min-height:520px;box-sizing:border-box;
+}
+.aptm *{box-sizing:border-box}
+.aptm-status{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;
+  border:1px solid var(--a-border);border-radius:6px;background:var(--a-bg-soft);margin-bottom:12px}
+.aptm-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a-accent);margin-right:6px}
+.aptm-dot.busy{background:var(--a-warn)}
+.aptm-status .grow{flex:1}
+.aptm-tabs{display:flex;gap:4px;border-bottom:1px solid var(--a-border);margin-bottom:12px}
+.aptm-tab{padding:7px 14px;cursor:pointer;border:0;background:none;color:var(--a-text);
+  border-bottom:2px solid transparent;margin-bottom:-1px;font-size:13px}
+.aptm-tab.on{color:var(--a-accent);border-bottom-color:var(--a-accent)}
+.aptm-tab .cnt{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border-radius:9px;
+  font-size:11px;line-height:17px;text-align:center;background:var(--a-accent);color:#fff}
+.aptm-pane{display:none}.aptm-pane.on{display:block}
+.aptm-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.aptm-bar .grow{flex:1}
+.aptm-btn{border:1px solid var(--a-border);background:var(--a-bg);color:var(--a-text);border-radius:4px;
+  padding:5px 12px;cursor:pointer;font-size:12px;line-height:18px;white-space:nowrap}
+.aptm-btn:hover{border-color:var(--a-accent);color:var(--a-accent)}
+.aptm-btn.main{background:var(--a-accent);border-color:var(--a-accent);color:#fff}
+.aptm-btn.main:hover{opacity:.9;color:#fff}
+.aptm-btn.danger{color:var(--a-danger)}
+.aptm-btn.danger:hover{border-color:var(--a-danger)}
+.aptm-btn.sm{padding:2px 8px;font-size:12px}
+.aptm-btn[disabled]{opacity:.45;cursor:not-allowed;pointer-events:none}
+.aptm-input{border:1px solid var(--a-border);background:var(--a-bg);color:var(--a-text);border-radius:4px;
+  padding:5px 10px;font-size:13px;width:280px}
+.aptm-input:focus{outline:none;border-color:var(--a-accent)}
+.aptm label.chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+.aptm-table{width:100%;border-collapse:collapse}
+.aptm-table th{text-align:left;font-weight:500;color:var(--a-muted);padding:6px 8px;border-bottom:1px solid var(--a-border);white-space:nowrap}
+.aptm-table td{padding:6px 8px;border-bottom:1px solid var(--a-border);vertical-align:top}
+.aptm-table tr:hover td{background:var(--a-bg-soft)}
+.aptm-table .ver{font-family:Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+.aptm-table .act{text-align:right;white-space:nowrap}
+.aptm-table .act .aptm-btn{margin-left:4px}
+.aptm-scroll{max-height:330px;overflow:auto;border:1px solid var(--a-border);border-radius:6px}
+.aptm-scroll .aptm-table td,.aptm-scroll .aptm-table th{border-bottom-color:var(--a-border)}
+.aptm-scroll .aptm-table th{position:sticky;top:0;background:var(--a-bg);z-index:1}
+.aptm-tag{display:inline-block;padding:0 6px;border-radius:3px;font-size:11px;line-height:17px;margin-left:4px;
+  border:1px solid currentColor;white-space:nowrap}
+.aptm-tag.sec{color:var(--a-danger)}
+.aptm-tag.hold{color:var(--a-warn)}
+.aptm-tag.ok{color:var(--a-accent)}
+.aptm-tag.muted{color:var(--a-muted)}
+.aptm-note{padding:8px 12px;border-radius:6px;border:1px solid var(--a-border);background:var(--a-bg-soft);margin-top:10px}
+.aptm-note.warn{border-color:var(--a-warn)}
+.aptm-note.bad{border-color:var(--a-danger);color:var(--a-danger)}
+.aptm-note .pk{font-family:Menlo,Consolas,monospace;font-size:12px}
+.aptm-muted{color:var(--a-muted)}
+.aptm-empty{padding:30px;text-align:center;color:var(--a-muted)}
+.aptm-log{font-family:Menlo,Consolas,monospace;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-all;
+  background:#1e1f22;color:#d4d4d4;border-radius:6px;padding:10px 12px;height:300px;overflow:auto;margin:0}
+.aptm-name{cursor:pointer;color:var(--a-text-strong);font-weight:500}
+.aptm-name:hover{color:var(--a-accent)}
+.aptm-confirm{padding:16px 20px;font-size:13px;line-height:1.6}
+.aptm-confirm h4{margin:12px 0 4px;font-size:13px;font-weight:600}
+.aptm-confirm h4.bad{color:var(--a-danger)}
+.aptm-confirm .list{font-family:Menlo,Consolas,monospace;font-size:12px;max-height:150px;overflow:auto;
+  border:1px solid var(--a-border);border-radius:4px;padding:6px 8px}
+.aptm-confirm .list div{white-space:nowrap}
+.aptm-kv{display:grid;grid-template-columns:140px 1fr;gap:4px 12px}
+.aptm-kv .k{color:var(--a-muted)}
+</style>
+
+<div class="aptm" id="aptm">
+  <div class="aptm-status" id="aptm-status"><span class="aptm-muted">Загрузка…</span></div>
+
+  <div class="aptm-tabs">
+    <button class="aptm-tab on" data-tab="updates">Обновления<span class="cnt" id="aptm-upd-cnt" style="display:none"></span></button>
+    <button class="aptm-tab" data-tab="packages">Пакеты</button>
+    <button class="aptm-tab" data-tab="jobs">Задачи</button>
+    <button class="aptm-tab" data-tab="auto">Автообновления</button>
+  </div>
+
+  <div class="aptm-pane on" data-pane="updates">
+    <div class="aptm-bar">
+      <span class="aptm-muted" id="aptm-last-update"></span>
+      <span class="grow"></span>
+      <button class="aptm-btn" data-act="check">Проверить обновления</button>
+      <button class="aptm-btn" data-act="upgrade-selected" disabled>Обновить выбранные</button>
+      <button class="aptm-btn main" data-act="upgrade-all" disabled>Обновить всё</button>
+    </div>
+    <div id="aptm-updates"><div class="aptm-empty">Загрузка…</div></div>
+    <div id="aptm-updates-extra"></div>
+  </div>
+
+  <div class="aptm-pane" data-pane="packages">
+    <div class="aptm-bar">
+      <input class="aptm-input" id="aptm-q" placeholder="Имя пакета или слово из описания" maxlength="64">
+      <button class="aptm-btn main" data-act="search">Найти</button>
+      <label class="chk"><input type="checkbox" id="aptm-names-only" checked> только в именах</label>
+      <span class="grow"></span>
+      <label class="chk" title="apt по умолчанию ставит и рекомендуемые пакеты. На сервере они обычно лишние."><input type="checkbox" id="aptm-recommends"> ставить рекомендуемые</label>
+    </div>
+    <div id="aptm-search"><div class="aptm-empty">Найдите пакет, чтобы установить, обновить или удалить его</div></div>
+    <h4 style="margin:16px 0 6px;font-size:13px">Замороженные пакеты <span class="aptm-muted">(apt-mark hold: их не обновляет ни apt, ни unattended-upgrades)</span></h4>
+    <div id="aptm-held"><div class="aptm-empty">Загрузка…</div></div>
+  </div>
+
+  <div class="aptm-pane" data-pane="jobs">
+    <div class="aptm-bar">
+      <strong id="aptm-job-title">Задач пока не было</strong>
+      <span id="aptm-job-state"></span>
+      <span class="grow"></span>
+    </div>
+    <pre class="aptm-log" id="aptm-log"></pre>
+    <div id="aptm-job-results"></div>
+    <h4 style="margin:16px 0 6px;font-size:13px">История</h4>
+    <div id="aptm-history"></div>
+  </div>
+
+  <div class="aptm-pane" data-pane="auto">
+    <div id="aptm-auto"><div class="aptm-empty">Загрузка…</div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $root = $('#aptm');
+  var layerBox = $root.parents('.layui-layer');
+  if (layerBox.length) {
+    var w = Math.min(1000, window.innerWidth - 40);
+    layerBox.css({ width: w + 'px', left: Math.max(10, (window.innerWidth - w) / 2) + 'px' });
+  }
+
+  var ACTION_TITLES = {
+    update: 'Обновление списков пакетов', upgrade: 'Обновление всех пакетов',
+    upgrade_pkgs: 'Обновление выбранных пакетов', install: 'Установка', remove: 'Удаление',
+    purge: 'Удаление с конфигами', autoremove: 'Удаление ненужных зависимостей', dpkg_repair: 'Починка dpkg'
+  };
+
+  var state = { jobId: null, offset: 0, timer: null, updates: [] };
+
+  // ---------------------------------------------------------------- утилиты
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function alive() { return document.body.contains($root[0]); }
+
+  function api(method, data) {
+    return new Promise(function (resolve, reject) {
+      $.post('/plugin?action=a&name=apt_manager&s=' + method, data || {}, function (res) {
+        if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { } }
+        if (res && res.status) resolve(res);
+        else {
+          var msg = (res && res.msg) || 'Ошибка запроса';
+          layer.msg(esc(msg), { icon: 2, time: 6000 });
+          reject(new Error(msg));
+        }
+      }).fail(function (xhr) {
+        layer.msg('Панель не ответила (' + xhr.status + ')', { icon: 2 });
+        reject(new Error('http ' + xhr.status));
+      });
+    });
+  }
+
+  function ago(ts) {
+    if (!ts) return 'никогда';
+    var s = Math.floor(Date.now() / 1000) - ts;
+    if (s < 90) return 'только что';
+    if (s < 3600) return Math.round(s / 60) + ' мин назад';
+    if (s < 86400 * 2) return Math.round(s / 3600) + ' ч назад';
+    return Math.round(s / 86400) + ' дн назад';
+  }
+
+  function fmtTime(ts) {
+    var d = new Date(ts * 1000);
+    function p(n) { return n < 10 ? '0' + n : n; }
+    return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function plural(n, one, few, many) {
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+    return many;
+  }
+
+  function showTab(name) {
+    $root.find('.aptm-tab').removeClass('on').filter('[data-tab="' + name + '"]').addClass('on');
+    $root.find('.aptm-pane').removeClass('on').filter('[data-pane="' + name + '"]').addClass('on');
+    if (name === 'auto') loadAuto();
+    if (name === 'jobs') loadHistory();
+    if (name === 'packages') loadHeld();
+  }
+
+  // ---------------------------------------------------------------- статус
+
+  function loadStatus() {
+    return api('get_status').then(function (res) {
+      var d = res.data, html = [];
+      if (d.busy) html.push('<span><span class="aptm-dot busy"></span>' + esc(d.busy.text) + '</span>');
+      else if (d.running_job) html.push('<span><span class="aptm-dot busy"></span>Выполняется задача <a href="javascript:;" data-act="open-job" data-id="' + esc(d.running_job) + '">смотреть</a></span>');
+      else html.push('<span><span class="aptm-dot"></span>apt свободен</span>');
+      html.push('<span class="aptm-muted">Ядро ' + esc(d.kernel) + '</span>');
+      if (d.reboot) {
+        var pk = d.reboot.packages.length ? ' (' + esc(d.reboot.packages.join(', ')) + ')' : '';
+        html.push('<span class="aptm-tag sec">нужна перезагрузка</span><span class="aptm-muted">' + pk + '</span>');
+      }
+      html.push('<span class="grow"></span>');
+      html.push('<button class="aptm-btn sm" data-act="dpkg-repair" title="dpkg --configure -a: доделать прерванную установку">Починить dpkg</button>');
+      $('#aptm-status').html(html.join(''));
+      $('#aptm-last-update').text('Списки пакетов обновлялись ' + ago(d.last_update));
+      if (d.running_job && !state.timer) openJob(d.running_job, false);
+      return d;
+    });
+  }
+
+  // ---------------------------------------------------------------- обновления
+
+  function loadUpdates() {
+    $('#aptm-updates').html('<div class="aptm-empty">Смотрю, что можно обновить…</div>');
+    $('#aptm-updates-extra').empty();
+    return api('get_updates').then(function (res) {
+      var d = res.data;
+      state.updates = d.packages;
+      $('#aptm-last-update').text('Списки пакетов обновлялись ' + ago(d.last_update));
+      var cnt = d.packages.length;
+      $('#aptm-upd-cnt').text(cnt).toggle(cnt > 0);
+      $root.find('[data-act="upgrade-all"]').prop('disabled', cnt === 0);
+      updateSelectedBtn();
+      if (!cnt) {
+        $('#aptm-updates').html('<div class="aptm-empty">Всё обновлено. Нажмите «Проверить обновления», чтобы скачать свежие списки пакетов.</div>');
+      } else {
+        var sec = d.packages.filter(function (p) { return p.security; }).length;
+        var rows = d.packages.map(function (p) {
+          var tags = (p.security ? '<span class="aptm-tag sec">security</span>' : '') +
+            (p.held ? '<span class="aptm-tag hold">заморожен</span>' : '');
+          return '<tr><td><input type="checkbox" class="aptm-upd" value="' + esc(p.name) + '"' + (p.held ? ' disabled' : '') + '></td>' +
+            '<td><span class="aptm-name" data-act="info" data-name="' + esc(p.name) + '">' + esc(p.name) + '</span>' + tags + '</td>' +
+            '<td class="ver">' + esc(p.old) + '</td><td class="ver">' + esc(p.new) + '</td>' +
+            '<td class="aptm-muted">' + esc(p.suites.join(', ')) + '</td></tr>';
+        }).join('');
+        $('#aptm-updates').html(
+          '<div class="aptm-muted" style="margin-bottom:6px">' + cnt + ' ' + plural(cnt, 'пакет', 'пакета', 'пакетов') +
+          (sec ? ', из них ' + sec + ' с исправлениями безопасности' : '') + '</div>' +
+          '<div class="aptm-scroll"><table class="aptm-table"><thead><tr>' +
+          '<th style="width:28px"><input type="checkbox" id="aptm-upd-all"></th><th>Пакет</th><th>Сейчас</th><th>Станет</th><th>Источник</th>' +
+          '</tr></thead><tbody>' + rows + '</tbody></table></div>');
+      }
+      var extra = [];
+      if (d.kept_back.length) {
+        extra.push('<div class="aptm-note warn"><strong>Придержаны apt:</strong> для их обновления нужны новые пакеты или удаление старых, поэтому обычный upgrade их пропускает. ' +
+          'Можно обновить по одному, перед запуском будет видно, что apt добавит.<div style="margin-top:6px">' +
+          d.kept_back.map(function (n) {
+            return '<span class="pk">' + esc(n) + '</span> <button class="aptm-btn sm" data-act="upgrade-one" data-name="' + esc(n) + '">обновить отдельно</button>';
+          }).join(' &nbsp; ') + '</div></div>');
+      }
+      if (d.phasing.length) {
+        extra.push('<div class="aptm-note"><strong>Ждут поэтапной раскатки Ubuntu:</strong> <span class="pk">' + esc(d.phasing.join(', ')) +
+          '</span>. Ubuntu выдаёт эти обновления части серверов за раз, до этого сервера они дойдут сами.</div>');
+      }
+      if (d.autoremove.length) {
+        extra.push(autoremoveNote(d.autoremove));
+      }
+      $('#aptm-updates-extra').html(extra.join(''));
+    }, function () {
+      $('#aptm-updates').html('<div class="aptm-empty">Не удалось получить список обновлений</div>');
+    });
+  }
+
+  function autoremoveNote(list) {
+    return '<div class="aptm-note warn"><strong>Больше не нужны:</strong> <span class="pk">' + esc(list.join(', ')) +
+      '</span><div style="margin-top:6px"><button class="aptm-btn sm" data-act="autoremove">Удалить ненужные зависимости (autoremove)</button></div></div>';
+  }
+
+  function selectedUpdates() {
+    return $root.find('.aptm-upd:checked').map(function () { return this.value; }).get();
+  }
+
+  function updateSelectedBtn() {
+    var n = selectedUpdates().length;
+    $root.find('[data-act="upgrade-selected"]').prop('disabled', n === 0)
+      .text(n ? 'Обновить выбранные (' + n + ')' : 'Обновить выбранные');
+  }
+
+  // ---------------------------------------------------------------- подтверждение и запуск
+
+  function pkgList(items, fmt) {
+    return '<div class="list">' + items.map(function (p) { return '<div>' + fmt(p) + '</div>'; }).join('') + '</div>';
+  }
+
+  // Симуляция → окно подтверждения → запуск. Сервер перед запуском всё равно проверяет заново.
+  function confirmAction(action, packages, opts) {
+    opts = opts || {};
+    var data = { action: action, packages: JSON.stringify(packages || []), recommends: $('#aptm-recommends').is(':checked') ? 1 : 0 };
+    var load = layer.msg('Считаю, что сделает apt…', { icon: 16, time: 0, shade: 0.2 });
+    api('simulate_action', data).then(function (res) {
+      layer.close(load);
+      var s = res.data, html = ['<div class="aptm aptm-confirm">'];
+      if (s.no_simulation) {
+        html.push('<p>' + esc(opts.text || s.title) + '</p>');
+      } else {
+        var changes = s.install.length + s.upgrade.length + s.remove.length + s.purge.length;
+        if (s.errors.length) html.push('<div class="aptm-note bad">' + esc(s.errors.join('; ')) + '</div>');
+        s.blocks.forEach(function (b) { html.push('<div class="aptm-note bad">' + esc(b) + '</div>'); });
+        if (!changes && !s.errors.length) html.push('<p>apt говорит, что делать нечего: всё уже в нужном состоянии.</p>');
+        if (s.upgrade.length) {
+          html.push('<h4>Обновится: ' + s.upgrade.length + '</h4>' + pkgList(s.upgrade, function (p) {
+            return esc(p.name) + ' <span class="aptm-muted">' + esc(p.old) + ' → ' + esc(p.new) + '</span>';
+          }));
+        }
+        if (s.install.length) {
+          html.push('<h4>Установится новых: ' + s.install.length + '</h4>' + pkgList(s.install, function (p) {
+            return esc(p.name) + ' <span class="aptm-muted">' + esc(p.new) + '</span>';
+          }));
+        }
+        if (s.remove.length) {
+          html.push('<h4 class="bad">Будет удалено: ' + s.remove.length + '</h4>' + pkgList(s.remove, function (p) { return esc(p.name); }));
+        }
+        if (s.purge.length) {
+          html.push('<h4 class="bad">Будет удалено вместе с конфигами: ' + s.purge.length + '</h4>' + pkgList(s.purge, function (p) { return esc(p.name); }));
+        }
+        if (s.kept_back && s.kept_back.length && action === 'upgrade') {
+          html.push('<p class="aptm-muted">Не обновятся (придержаны): ' + esc(s.kept_back.join(', ')) + '</p>');
+        }
+        if (s.download || s.disk) {
+          html.push('<p class="aptm-muted">' + (s.download ? 'Скачать: ' + esc(s.download) + '. ' : '') +
+            (s.disk ? (s.disk_freed ? 'Освободится: ' : 'Займёт на диске: ') + esc(s.disk) : '') + '</p>');
+        }
+        if (!changes || s.blocks.length || s.errors.length) {
+          html.push('</div>');
+          layer.open({ type: 1, title: esc(s.title), area: '560px', closeBtn: 2, shadeClose: true, content: html.join(''), btn: ['Закрыть'] });
+          return;
+        }
+        html.push('<p class="aptm-muted" style="margin-top:12px">Изменённые вами конфиги apt не тронет: новые версии ляжут рядом как .dpkg-dist.</p>');
+      }
+      html.push('</div>');
+      layer.open({
+        type: 1, title: esc(s.title), area: '560px', closeBtn: 2, shadeClose: false,
+        content: html.join(''), btn: ['Выполнить', 'Отмена'],
+        yes: function (idx) {
+          layer.close(idx);
+          startAction(action, packages);
+        }
+      });
+    }, function () { layer.close(load); });
+  }
+
+  function startAction(action, packages) {
+    var data = { action: action, packages: JSON.stringify(packages || []), recommends: $('#aptm-recommends').is(':checked') ? 1 : 0 };
+    api('run_action', data).then(function (res) {
+      openJob(res.data.id, true);
+      loadStatus();
+    });
+  }
+
+  // ---------------------------------------------------------------- задачи
+
+  function openJob(id, switchTab) {
+    if (state.timer) clearTimeout(state.timer);
+    state.jobId = id;
+    state.offset = 0;
+    $('#aptm-log').text('');
+    $('#aptm-job-results').empty();
+    if (switchTab) showTab('jobs');
+    pollJob();
+  }
+
+  function pollJob() {
+    if (!alive() || !state.jobId) return;
+    var id = state.jobId;
+    $.post('/plugin?action=a&name=apt_manager&s=job_log', { id: id, offset: state.offset }, function (res) {
+      if (!alive() || state.jobId !== id) return;
+      if (!res || !res.status) { $('#aptm-job-state').html('<span class="aptm-tag sec">' + esc(res && res.msg) + '</span>'); return; }
+      var d = res.data, job = d.job, log = $('#aptm-log')[0];
+      var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      if (d.text) { log.appendChild(document.createTextNode(d.text)); if (atBottom || state.offset === 0) log.scrollTop = log.scrollHeight; }
+      state.offset = d.offset;
+      $('#aptm-job-title').text(job.title + (job.packages.length ? ': ' + job.packages.join(' ') : ''));
+      var tags = { running: '<span class="aptm-tag hold">выполняется</span>', done: '<span class="aptm-tag ok">готово</span>',
+        failed: '<span class="aptm-tag sec">ошибка, код ' + esc(job.exit_code) + '</span>', lost: '<span class="aptm-tag sec">прервана</span>' };
+      $('#aptm-job-state').html(tags[job.status] || '');
+      if (job.status === 'running') {
+        state.timer = setTimeout(pollJob, 1000);
+        return;
+      }
+      state.timer = null;
+      if (d.text) {
+        // мог прийти не весь хвост лога, дочитываем
+        state.timer = setTimeout(pollJob, 300);
+        return;
+      }
+      jobFinished(job, d.results);
+    }, 'json').fail(function () {
+      if (alive()) state.timer = setTimeout(pollJob, 3000);
+    });
+  }
+
+  function jobFinished(job, results) {
+    loadStatus();
+    loadHistory();
+    loadUpdates();
+    if (!results) return;
+    var html = [];
+    if (results.autoremove.length) html.push(autoremoveNote(results.autoremove));
+    if (results.services.length) {
+      html.push('<div class="aptm-note warn"><strong>Службы работают со старыми библиотеками</strong>, их стоит перезапустить:<div style="margin-top:6px">' +
+        results.services.map(function (s) {
+          return '<span class="pk">' + esc(s) + '</span> <button class="aptm-btn sm" data-act="restart" data-svc="' + esc(s) + '" data-id="' + esc(job.id) + '">перезапустить</button>';
+        }).join(' &nbsp; ') + '</div></div>');
+    }
+    if (results.kernel_reboot || results.reboot) {
+      html.push('<div class="aptm-note warn"><strong>Нужна перезагрузка</strong>' +
+        (results.reboot && results.reboot.packages.length ? ' из-за: <span class="pk">' + esc(results.reboot.packages.join(', ')) + '</span>' : '') +
+        '. Перезагрузите сервер, когда будет удобно.</div>');
+    }
+    $('#aptm-job-results').html(html.join(''));
+  }
+
+  function loadHistory() {
+    return api('job_list').then(function (res) {
+      if (!res.data.length) { $('#aptm-history').html('<div class="aptm-empty">Пока пусто</div>'); return; }
+      var names = { done: '<span class="aptm-tag ok">готово</span>', running: '<span class="aptm-tag hold">выполняется</span>',
+        failed: '<span class="aptm-tag sec">ошибка</span>', lost: '<span class="aptm-tag sec">прервана</span>' };
+      $('#aptm-history').html('<div class="aptm-scroll" style="max-height:220px"><table class="aptm-table"><thead><tr><th>Когда</th><th>Что</th><th>Статус</th><th></th></tr></thead><tbody>' +
+        res.data.map(function (j) {
+          return '<tr><td class="aptm-muted" style="white-space:nowrap">' + fmtTime(j.started) + '</td>' +
+            '<td>' + esc(j.title) + (j.packages.length ? ' <span class="aptm-muted">' + esc(j.packages.join(' ')) + '</span>' : '') + '</td>' +
+            '<td>' + (names[j.status] || esc(j.status)) + '</td>' +
+            '<td class="act"><button class="aptm-btn sm" data-act="open-job" data-id="' + esc(j.id) + '">лог</button></td></tr>';
+        }).join('') + '</tbody></table></div>');
+    });
+  }
+
+  // ---------------------------------------------------------------- пакеты
+
+  function pkgActions(p) {
+    var b = [];
+    if (!p.installed) {
+      if (p.candidate) {
+        b.push(p.panel_conflict
+          ? '<button class="aptm-btn sm" disabled title="Конфликтует с программами aaPanel">установить</button>'
+          : '<button class="aptm-btn sm" data-act="install" data-name="' + esc(p.name) + '">установить</button>');
+      }
+      return b.join('');
+    }
+    if (p.candidate && p.candidate !== p.installed && !p.held) {
+      b.push('<button class="aptm-btn sm" data-act="upgrade-one" data-name="' + esc(p.name) + '">обновить</button>');
+    }
+    b.push(p.held
+      ? '<button class="aptm-btn sm" data-act="unhold" data-name="' + esc(p.name) + '">разморозить</button>'
+      : '<button class="aptm-btn sm" data-act="hold" data-name="' + esc(p.name) + '" title="apt-mark hold: не обновлять этот пакет">заморозить</button>');
+    b.push('<button class="aptm-btn sm danger" data-act="remove" data-name="' + esc(p.name) + '">удалить</button>');
+    b.push('<button class="aptm-btn sm danger" data-act="purge" data-name="' + esc(p.name) + '" title="Удалить вместе с файлами настроек">purge</button>');
+    return b.join('');
+  }
+
+  function pkgRow(p, withDesc) {
+    var ver = p.installed
+      ? esc(p.installed) + (p.candidate && p.candidate !== p.installed ? ' <span class="aptm-muted">→ ' + esc(p.candidate) + '</span>' : '')
+      : '<span class="aptm-muted">не установлен' + (p.candidate ? ', есть ' + esc(p.candidate) : '') + '</span>';
+    var tags = (p.held ? '<span class="aptm-tag hold">заморожен</span>' : '') +
+      (p.panel_conflict && !p.installed ? '<span class="aptm-tag muted" title="Такие программы ставятся через магазин aaPanel">через aaPanel</span>' : '');
+    return '<tr><td><span class="aptm-name" data-act="info" data-name="' + esc(p.name) + '">' + esc(p.name) + '</span>' + tags +
+      (withDesc ? '<div class="aptm-muted">' + esc(p.desc) + '</div>' : '') + '</td>' +
+      '<td class="ver">' + ver + '</td><td class="act">' + pkgActions(p) + '</td></tr>';
+  }
+
+  function search() {
+    var q = $.trim($('#aptm-q').val());
+    if (q.length < 2) { layer.msg('Введите хотя бы 2 символа'); return; }
+    $('#aptm-search').html('<div class="aptm-empty">Ищу…</div>');
+    api('search', { q: q, names_only: $('#aptm-names-only').is(':checked') ? 1 : 0 }).then(function (res) {
+      if (!res.data.length) { $('#aptm-search').html('<div class="aptm-empty">Ничего не нашлось' + ($('#aptm-names-only').is(':checked') ? '. Попробуйте снять галку «только в именах».' : '') + '</div>'); return; }
+      $('#aptm-search').html((res.data.length >= 100 ? '<div class="aptm-muted" style="margin-bottom:6px">Показаны первые 100, уточните запрос</div>' : '') +
+        '<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>Пакет</th><th>Версия</th><th></th></tr></thead><tbody>' +
+        res.data.map(function (p) { return pkgRow(p, true); }).join('') + '</tbody></table></div>');
+    }, function () { $('#aptm-search').html('<div class="aptm-empty">Поиск не удался</div>'); });
+  }
+
+  function loadHeld() {
+    return api('held_list').then(function (res) {
+      if (!res.data.length) { $('#aptm-held').html('<div class="aptm-muted">Нет</div>'); return; }
+      $('#aptm-held').html('<table class="aptm-table"><tbody>' + res.data.map(function (p) { return pkgRow(p, false); }).join('') + '</tbody></table>');
+    });
+  }
+
+  function pkgInfo(name) {
+    api('pkg_info', { name: name }).then(function (res) {
+      var p = res.data;
+      var desc = esc(p.description).replace(/\n/g, '<br>');
+      var rows = [
+        ['Установлен', p.installed || 'нет'], ['Доступна', p.candidate || '—'], ['Раздел', p.Section],
+        ['Размер', p['Installed-Size'] ? Math.round(p['Installed-Size'] / 1024 * 10) / 10 + ' МБ' : ''],
+        ['Зависит от', p.Depends], ['Рекомендует', p.Recommends], ['Сайт', p.Homepage]
+      ].filter(function (r) { return r[1]; });
+      layer.open({
+        type: 1, title: esc(p.name), area: '620px', closeBtn: 2, shadeClose: true,
+        content: '<div class="aptm aptm-confirm" style="min-height:0"><p>' + desc + '</p><div class="aptm-kv">' +
+          rows.map(function (r) { return '<span class="k">' + r[0] + '</span><span>' + esc(r[1]) + '</span>'; }).join('') + '</div></div>'
+      });
+    });
+  }
+
+  function mark(what, name) {
+    api(what, { packages: JSON.stringify([name]) }).then(function (res) {
+      layer.msg(what === 'hold' ? name + ' заморожен' : name + ' разморожен', { icon: 1 });
+      loadHeld();
+      if ($.trim($('#aptm-q').val()).length >= 2) search();
+      loadUpdates();
+    });
+  }
+
+  // ---------------------------------------------------------------- автообновления
+
+  function loadAuto() {
+    return api('auto_status').then(function (res) {
+      var d = res.data, p = d.periodic, html = [];
+      if (!d.installed) {
+        $('#aptm-auto').html('<div class="aptm-note">unattended-upgrades не установлен: обновления безопасности ставятся только вручную.</div>');
+        return;
+      }
+      var on = d.enabled === 'enabled' && d.active === 'active' && p['Unattended-Upgrade'] === '1';
+      html.push('<div class="aptm-note' + (on ? '' : ' warn') + '">' + (on
+        ? 'unattended-upgrades работает: ' + (p['Update-Package-Lists'] === '1' ? 'каждый день обновляет списки пакетов и ' : '') + 'сам ставит обновления безопасности.'
+        : 'unattended-upgrades установлен, но выключен: обновления безопасности сами не ставятся.') + '</div>');
+      html.push('<div class="aptm-kv" style="margin:12px 0">' +
+        '<span class="k">Служба</span><span>' + esc(d.enabled) + ', ' + esc(d.active) + '</span>' +
+        Object.keys(p).map(function (k) { return '<span class="k">' + esc(k) + '</span><span>' + esc(p[k]) + '</span>'; }).join('') + '</div>');
+      html.push('<h4 style="margin:12px 0 6px;font-size:13px">Последние записи журнала</h4>');
+      html.push('<pre class="aptm-log" style="height:260px">' + esc(d.log || 'Журнал пуст') + '</pre>');
+      $('#aptm-auto').html(html.join(''));
+      var pre = $('#aptm-auto pre')[0];
+      if (pre) pre.scrollTop = pre.scrollHeight;
+    });
+  }
+
+  // ---------------------------------------------------------------- события
+
+  $root.on('click', '.aptm-tab', function () { showTab($(this).data('tab')); });
+
+  $root.on('change', '#aptm-upd-all', function () {
+    $root.find('.aptm-upd:not(:disabled)').prop('checked', this.checked);
+    updateSelectedBtn();
+  });
+  $root.on('change', '.aptm-upd', updateSelectedBtn);
+  $root.on('keydown', '#aptm-q', function (e) { if (e.key === 'Enter') search(); });
+
+  // Кнопки внутри окон layer лежат вне #aptm, поэтому слушаем документ, но только наши data-act
+  $(document).off('click.aptm').on('click.aptm', '.aptm [data-act]', function (e) {
+    var $b = $(this), act = $b.data('act'), name = String($b.data('name') || '');
+    e.preventDefault();
+    switch (act) {
+      case 'check': startAction('update', []); break;
+      case 'upgrade-all': confirmAction('upgrade'); break;
+      case 'upgrade-selected': confirmAction('upgrade_pkgs', selectedUpdates()); break;
+      case 'upgrade-one': confirmAction('upgrade_pkgs', [name]); break;
+      case 'install': confirmAction('install', [name]); break;
+      case 'remove': confirmAction('remove', [name]); break;
+      case 'purge': confirmAction('purge', [name]); break;
+      case 'autoremove': confirmAction('autoremove'); break;
+      case 'dpkg-repair': confirmAction('dpkg_repair', [], { text: 'Запустить dpkg --configure -a? Это доделывает установку, которую прервали. Если всё в порядке, команда ничего не изменит.' }); break;
+      case 'hold': mark('hold', name); break;
+      case 'unhold': mark('unhold', name); break;
+      case 'info': pkgInfo(name); break;
+      case 'search': search(); break;
+      case 'open-job': openJob(String($b.data('id')), true); break;
+      case 'restart':
+        $b.prop('disabled', true);
+        api('restart_service', { id: String($b.data('id')), service: String($b.data('svc')) }).then(function (res) {
+          layer.msg(esc(res.msg), { icon: 1 });
+          $b.text('перезапущена');
+        }, function () { $b.prop('disabled', false); });
+        break;
+    }
+  });
+
+  loadStatus();
+  loadUpdates();
+})();
+</script>

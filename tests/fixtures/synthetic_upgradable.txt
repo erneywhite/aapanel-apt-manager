@@ -1,0 +1,4 @@
+Listing...
+openssl/noble-updates,noble-security 3.0.13-0ubuntu3.19 amd64 [upgradable from: 3.0.13-0ubuntu3.18]
+curl/noble-updates 8.5.0-2ubuntu10.7 amd64 [upgradable from: 8.5.0-2ubuntu10.6]
+libc6/noble-updates,noble-security 2.39-0ubuntu8.7 i386 [upgradable from: 2.39-0ubuntu8.6]

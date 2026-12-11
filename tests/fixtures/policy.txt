@@ -1,0 +1,17 @@
+openssl:
+  Installed: 3.0.13-0ubuntu3.18
+  Candidate: 3.0.13-0ubuntu3.18
+  Version table:
+ *** 3.0.13-0ubuntu3.18 500
+        500 http://at.archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages
+        500 http://security.ubuntu.com/ubuntu noble-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     3.0.13-0ubuntu3 500
+        500 http://at.archive.ubuntu.com/ubuntu noble/main amd64 Packages
+ncdu:
+  Installed: 1.19-0.1
+  Candidate: 1.19-0.1
+  Version table:
+ *** 1.19-0.1 500
+        500 http://at.archive.ubuntu.com/ubuntu noble/universe amd64 Packages
+        100 /var/lib/dpkg/status

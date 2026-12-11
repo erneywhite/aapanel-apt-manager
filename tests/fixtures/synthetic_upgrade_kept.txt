@@ -1,0 +1,16 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following upgrades have been deferred due to phasing:
+  libfoo1 foo-tools
+The following packages have been kept back:
+  linux-generic linux-headers-generic
+The following packages were automatically installed and are no longer required:
+  linux-headers-6.8.0-140 linux-headers-6.8.0-140-generic
+Use 'apt autoremove' to remove them.
+The following packages will be upgraded:
+  openssl
+1 upgraded, 0 newly installed, 0 to remove and 4 not upgraded.
+Inst openssl [3.0.13-0ubuntu3.18] (3.0.13-0ubuntu3.19 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])
+Conf openssl (3.0.13-0ubuntu3.19 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])

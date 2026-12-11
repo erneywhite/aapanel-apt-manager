@@ -1,0 +1,15 @@
+{
+	"title": "APT Manager",
+	"tip": "lib",
+	"name": "apt_manager",
+	"type": "plugin",
+	"ps": "Обновления системы через apt: проверка, upgrade, autoremove, поиск, установка и удаление пакетов",
+	"versions": "1.0",
+	"shell": "install.sh",
+	"checks": "/www/server/panel/plugin/apt_manager/apt_manager_main.py",
+	"author": "Erney White",
+	"home": "https://github.com/erneywhite",
+	"date": "2026-12-11",
+	"default": false,
+	"display": 0
+}
