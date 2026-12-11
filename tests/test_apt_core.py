@@ -270,20 +270,35 @@ class Commands(unittest.TestCase):
         with self.assertRaises(core.AptError):
             core.build_command('dist-upgrade')
 
-    def test_restarted_services_persist(self):
-        import tempfile, shutil
-        saved = core.JOBS_DIR
-        core.JOBS_DIR = tempfile.mkdtemp()
+    def test_restarted_services_shared_between_jobs(self):
+        import tempfile, shutil, json as _json
+        saved = (core.JOBS_DIR, core.RESTART_LOG)
+        base = tempfile.mkdtemp()
+        core.JOBS_DIR, core.RESTART_LOG = os.path.join(base, 'jobs'), os.path.join(base, 'restarted.json')
         try:
-            job = '20261211-170000-abcd'
-            os.makedirs(os.path.join(core.JOBS_DIR, job))
-            self.assertEqual(core.restarted_services(job), {})
-            core.mark_restarted(job, ['cron.service', 'ssh.service'])
-            core.mark_restarted(job, ['atd.service'])
-            self.assertEqual(sorted(core.restarted_services(job)), ['atd.service', 'cron.service', 'ssh.service'])
+            def job(job_id, finished):
+                d = os.path.join(core.JOBS_DIR, job_id)
+                os.makedirs(d)
+                with open(os.path.join(d, 'exitcode'), 'w') as f:
+                    f.write('0\n')
+                os.utime(os.path.join(d, 'exitcode'), (finished, finished))
+                return job_id
+            now = int(__import__('time').time())
+            old = job('20261211-160200-aaaa', now - 3600)    # задача закончилась час назад
+            new = job('20261211-162200-bbbb', now + 600)     # «будущая» задача, закончилась после перезапуска
+            self.assertEqual(core.restarted_services(old), {})
+            core.mark_restarted(['cron.service', 'ssh.service'])
+            # перезапуск из любого лога засчитывается задаче, которая закончилась раньше
+            self.assertEqual(sorted(core.restarted_services(old)), ['cron.service', 'ssh.service'])
+            # а задаче, закончившейся позже, нет: её обновление снова устарило службы
+            self.assertEqual(core.restarted_services(new), {})
+            # отметки 1.4.2 из папки задачи не теряются
+            with open(os.path.join(core.JOBS_DIR, new, 'restarted.json'), 'w') as f:
+                _json.dump({'atd.service': now}, f)
+            self.assertEqual(list(core.restarted_services(new)), ['atd.service'])
         finally:
-            shutil.rmtree(core.JOBS_DIR)
-            core.JOBS_DIR = saved
+            shutil.rmtree(base)
+            core.JOBS_DIR, core.RESTART_LOG = saved
 
     def test_job_id_validated(self):
         for bad in ['../etc', '20261211-150000-zzzz', '', None]:

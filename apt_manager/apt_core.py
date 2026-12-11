@@ -755,22 +755,42 @@ def job_results(job_id):
     }
 
 
-def restarted_services(job_id):
-    """{служба: время перезапуска} по этой задаче: чтобы после повторного открытия лога
-    плагин не предлагал перезапустить их ещё раз."""
+RESTART_LOG = DATA_DIR + '/restarted.json'
+
+
+def _load_json_dict(path):
     try:
-        data = json.loads(_read(os.path.join(_job_dir(job_id), 'restarted.json'), '{}') or '{}')
+        data = json.loads(_read(path, '{}') or '{}')
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def mark_restarted(job_id, services):
-    data = restarted_services(job_id)
+def restarted_services(job_id):
+    """{служба: время перезапуска} для этой задачи.
+
+    Журнал перезапусков общий, а не по задачам: служба считается сделанной, если её перезапустили
+    после окончания задачи, из лога любой задачи. Перезапуск до окончания не считается: обновление
+    в этой задаче снова оставило службу со старыми библиотеками.
+    """
+    d = _job_dir(job_id)
+    try:
+        finished = int(os.path.getmtime(os.path.join(d, 'exitcode')))
+    except OSError:
+        return {}
+    done = {s: t for s, t in _load_json_dict(RESTART_LOG).items() if isinstance(t, int) and t >= finished}
+    # отметки версии 1.4.2 хранились в папке задачи
+    for s, t in _load_json_dict(os.path.join(d, 'restarted.json')).items():
+        done[s] = max(done.get(s, 0), t)
+    return done
+
+
+def mark_restarted(services):
+    data = _load_json_dict(RESTART_LOG)
     now = int(time.time())
     for s in services:
         data[s] = now
-    _write_json(os.path.join(_job_dir(job_id), 'restarted.json'), data)
+    _write_json(RESTART_LOG, data)
     return data
 
 
