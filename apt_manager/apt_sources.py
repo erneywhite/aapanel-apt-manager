@@ -300,7 +300,14 @@ def write_changes(changes, reason, remove_keys=(), restore_keys=None):
     restore_keys: {путь ключа: содержимое} — вернуть ключи при откате.
     """
     changes = {resolve(p): (None if t is None else _check_text(t)) for p, t in changes.items()}
+    # файлы, которые и так в нужном состоянии, не трогаем: повторное «Сохранить» с тем же
+    # текстом иначе плодит в истории правки, которые ничего не меняли
+    changes = {p: t for p, t in changes.items()
+               if not (os.path.exists(p) and t is not None and core._read(p) == t)
+               and not (t is None and not os.path.exists(p))}
     restore_keys = restore_keys or {}
+    if not changes and not remove_keys and not restore_keys:
+        return None
     for k in list(remove_keys) + list(restore_keys):
         if not TRUSTED_KEY_RE.match(k):
             raise SourcesError(_('Недопустимый файл ключа: %s', k))

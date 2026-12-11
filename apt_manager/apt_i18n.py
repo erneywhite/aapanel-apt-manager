@@ -124,6 +124,7 @@ EN = {
     'Репозиторий выключен. Чтобы apt увидел изменения, проверьте обновления.': 'Repository disabled. Check for updates so apt picks up the change.',
     'Правка %s': 'Edit of %s',
     'Сохранено. Чтобы apt увидел изменения, проверьте обновления.': 'Saved. Check for updates so apt picks up the change.',
+    'Текст не изменился, сохранять нечего': 'Nothing to save, the text has not changed',
     'Основной sources.list не удаляется, его можно только отредактировать': 'The main sources.list cannot be deleted, only edited',
     'Файла уже нет': 'The file is already gone',
     'Удалён %s': 'Deleted %s',

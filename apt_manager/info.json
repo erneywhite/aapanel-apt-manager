@@ -4,7 +4,7 @@
 	"name": "apt_manager",
 	"type": "plugin",
 	"ps": "Manage apt from the panel: system updates, package search, install and removal, cleanup, repositories and mirrors",
-	"versions": "1.9.3",
+	"versions": "1.9.4",
 	"shell": "install.sh",
 	"checks": "/www/server/panel/plugin/apt_manager/apt_manager_main.py",
 	"author": "Erney White",

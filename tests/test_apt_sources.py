@@ -156,6 +156,16 @@ class ValidateWithApt(unittest.TestCase):
         self.assertEqual(src.core._read(p), before)
         self.assertEqual(len(src.list_backups()), 2)
 
+    def test_same_text_twice_one_backup(self):
+        # двойной клик «Сохранить»: второй запрос приходит с тем же текстом
+        p = os.path.join(src.PARTS_DIR, 'docker.list')
+        new = '# test editor\n' + src.core._read(p)
+        self.assertTrue(src.write_changes({p: new}, 'edit'))
+        self.assertIsNone(src.write_changes({p: new}, 'edit'))
+        self.assertIsNone(src.write_changes({os.path.join(src.PARTS_DIR, 'nope.list'): None}, 'del'))
+        self.assertEqual(len(src.list_backups()), 1)
+        self.assertEqual(src.core._read(p), new)
+
     def test_two_changes_same_second_restore_latest(self):
         p = os.path.join(src.PARTS_DIR, 'rspamd.list')
         orig = src.core._read(p)

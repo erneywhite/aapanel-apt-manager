@@ -1425,6 +1425,7 @@
 
   function editFile(path) {
     api('source_file_get', { file: path }).then(function (res) {
+      var saving = false;
       var h = Math.max(260, window.innerHeight - 320);
       var idx = layer.open({
         type: 1, title: esc(path), area: ['900px', 'auto'], closeBtn: 2, shadeClose: false,
@@ -1433,11 +1434,14 @@
           '<p class="aptm-muted">' + t('Перед сохранением apt проверит новый текст на временной копии. Если он ему не понравится, файл не изменится. Старая версия попадёт в историю правок.') + '</p></div>',
         btn: [t('Сохранить'), t('Отмена')],
         yes: function () {
+          // двойной клик отправлял два запроса, и в истории правок появлялась лишняя запись
+          if (saving) return;
+          saving = true;
           var text = $('#aptm-src-editor').val();
           api('source_file_save', { file: path, text: text }).then(function (r) {
             layer.close(idx);
             afterSourcesChange(r);
-          });
+          }, function () { saving = false; });
         }
       });
     });

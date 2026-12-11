@@ -396,7 +396,8 @@ class apt_manager_main:
     @guarded
     def source_file_save(self, get):
         path = self._editable(get)
-        sources.write_changes({path: arg(get, 'text', '')}, _('Правка %s', os.path.basename(path)))
+        if sources.write_changes({path: arg(get, 'text', '')}, _('Правка %s', os.path.basename(path))) is None:
+            return ok(msg=_('Текст не изменился, сохранять нечего'))
         return ok(msg=_('Сохранено. Чтобы apt увидел изменения, проверьте обновления.'))
 
     @guarded
