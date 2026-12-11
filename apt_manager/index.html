@@ -189,7 +189,7 @@
       <span id="aptm-job-state"></span>
       <span class="grow"></span>
     </div>
-    <pre class="aptm-log" id="aptm-log"></pre>
+    <pre class="aptm-log" id="aptm-log" style="display:none"></pre>
     <div id="aptm-job-results"></div>
     <h4 style="margin:16px 0 6px;font-size:13px">История</h4>
     <div id="aptm-history"></div>
@@ -324,6 +324,8 @@
     'по размеру': 'by size',
     'Обновить список': 'Reload list',
     'Задач пока не было': 'No jobs yet',
+    'Выберите задачу в истории, чтобы открыть её лог': 'Pick a job in the history to open its log',
+    'и ещё {n}': 'and {n} more',
     'История': 'History',
     'Имя пакета или слово из описания': 'Package name or a word from the description',
     'apt по умолчанию ставит и рекомендуемые пакеты. На сервере они обычно лишние.': 'By default apt also installs recommended packages. On a server they are usually unnecessary.',
@@ -814,7 +816,7 @@
     if (state.timer) clearTimeout(state.timer);
     state.jobId = id;
     state.offset = 0;
-    $('#aptm-log').text('');
+    $('#aptm-log').text('').show();
     $('#aptm-job-results').empty();
     if (switchTab) showTab('jobs');
     pollJob();
@@ -830,7 +832,7 @@
       var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
       if (d.text) { log.appendChild(document.createTextNode(d.text)); if (atBottom || state.offset === 0) log.scrollTop = log.scrollHeight; }
       state.offset = d.offset;
-      $('#aptm-job-title').text(job.title + (job.packages.length ? ': ' + job.packages.join(' ') : ''));
+      $('#aptm-job-title').text(job.title + (job.packages.length ? ': ' + shortPkgs(job.packages) : ''));
       var tags = { running: '<span class="aptm-tag hold">' + t('выполняется') + '</span>', done: '<span class="aptm-tag ok">' + t('готово') + '</span>',
         failed: '<span class="aptm-tag sec">' + t('ошибка, код {code}', { code: esc(job.exit_code) }) + '</span>', lost: '<span class="aptm-tag sec">' + t('прервана') + '</span>' };
       $('#aptm-job-state').html(tags[job.status] || '');
@@ -944,15 +946,23 @@
     }, function () { if (state.svc === sv) renderServices(); });
   }
 
+  // Длинные списки пакетов (purge 48 остатков) не растягиваем на полэкрана: полный список есть в логе
+  var SHORT_PKGS = 6;
+  function shortPkgs(list) {
+    if (list.length <= SHORT_PKGS) return list.join(' ');
+    return list.slice(0, SHORT_PKGS).join(' ') + ' ' + t('и ещё {n}', { n: list.length - SHORT_PKGS });
+  }
+
   function loadHistory() {
     return api('job_list').then(function (res) {
       if (!res.data.length) { $('#aptm-history').html('<div class="aptm-empty">' + t('Пока пусто') + '</div>'); return; }
+      if (!state.jobId) $('#aptm-job-title').text(t('Выберите задачу в истории, чтобы открыть её лог'));
       var names = { done: '<span class="aptm-tag ok">' + t('готово') + '</span>', running: '<span class="aptm-tag hold">' + t('выполняется') + '</span>',
         failed: '<span class="aptm-tag sec">' + t('ошибка') + '</span>', lost: '<span class="aptm-tag sec">' + t('прервана') + '</span>' };
       $('#aptm-history').html('<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>' + t('Когда') + '</th><th>' + t('Что') + '</th><th>' + t('Статус') + '</th><th></th></tr></thead><tbody>' +
         res.data.map(function (j) {
           return '<tr><td class="aptm-muted" style="white-space:nowrap">' + fmtTime(j.started) + '</td>' +
-            '<td>' + esc(j.title) + (j.packages.length ? ' <span class="aptm-muted">' + esc(j.packages.join(' ')) + '</span>' : '') + '</td>' +
+            '<td>' + esc(j.title) + (j.packages.length ? ' <span class="aptm-muted" title="' + esc(j.packages.join(' ')) + '">' + esc(shortPkgs(j.packages)) + '</span>' : '') + '</td>' +
             '<td>' + (names[j.status] || esc(j.status)) + '</td>' +
             '<td class="act"><button class="aptm-btn sm" data-act="open-job" data-id="' + esc(j.id) + '">' + t('лог') + '</button></td></tr>';
         }).join('') + '</tbody></table></div>');

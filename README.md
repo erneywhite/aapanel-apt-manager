@@ -10,6 +10,8 @@ Before every action the plugin asks apt what exactly it is going to do and shows
 
 The interface follows the panel language: Russian when the panel is in Russian, English otherwise.
 
+![Installed packages](docs/screenshots/packages.png)
+
 ## Features
 
 ### Updates
@@ -57,6 +59,19 @@ Shows whether unattended-upgrades is enabled and what it installed recently, the
 There is also a switch that decides whether needrestart restarts services by itself after updates, including the nightly ones from unattended-upgrades. With it on, security fixes in libraries such as libssl take effect right away at the cost of a few seconds of downtime for the affected service. On a production server you will probably turn it off and restart services on your own schedule.
 
 After each job the plugin lists services still running with old libraries, each with its own restart button. "Restart all" restarts them in one go but skips the services that needrestart itself never restarts automatically (dbus, docker, systemd-logind, network managers and others from its `override_rc` list) plus containerd: restarting those can drop sessions, stop containers or cut the network, so a reboot is the safer way to refresh them. They can still be restarted one by one after a confirmation.
+
+## Screenshots
+
+<details>
+<summary>Repositories, Auto-updates, Cleanup</summary>
+
+![Repositories](docs/screenshots/repositories.png)
+
+![Auto-updates](docs/screenshots/auto-updates.png)
+
+![Cleanup](docs/screenshots/cleanup.png)
+
+</details>
 
 ## What the plugin refuses to do
 
