@@ -13,8 +13,11 @@
   color:var(--a-text);background:var(--a-bg);font-size:13px;line-height:1.5;
   padding:14px 18px 18px;min-height:520px;box-sizing:border-box;
 }
-/* Окно не выше экрана: всё, что длиннее, прокручивается внутри */
-#aptm{max-height:calc(100vh - 110px);overflow-y:auto;min-height:0}
+/* Окно постоянного размера (высоту ставит layout() по экрану): статус и вкладки
+   закреплены, прокручивается только содержимое вкладки, поэтому окно не прыгает */
+#aptm{display:flex;flex-direction:column;height:calc(100vh - 130px);min-height:0;padding-bottom:0}
+#aptm > .aptm-status,#aptm > .aptm-tabs{flex:none}
+.aptm-panes{flex:1;min-height:0;overflow-y:auto;padding-bottom:18px;margin-right:-10px;padding-right:10px}
 .aptm *{box-sizing:border-box}
 .aptm-status{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;
   border:1px solid var(--a-border);border-radius:6px;background:var(--a-bg-soft);margin-bottom:12px}
@@ -50,7 +53,9 @@
 .aptm-table .ver{font-family:Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
 .aptm-table .act{text-align:right;white-space:nowrap}
 .aptm-table .act .aptm-btn{margin-left:4px}
-.aptm-scroll{max-height:330px;overflow:auto;border:1px solid var(--a-border);border-radius:6px}
+/* overflow:clip, а не auto: так таблица не становится вложенным скроллом, и заголовок
+   прилипает к верху прокручиваемой области вкладки */
+.aptm-scroll{overflow:clip;border:1px solid var(--a-border);border-radius:6px}
 .aptm-scroll .aptm-table td,.aptm-scroll .aptm-table th{border-bottom-color:var(--a-border)}
 .aptm-scroll .aptm-table th{position:sticky;top:0;background:var(--a-bg);z-index:1}
 .aptm-tag{display:inline-block;padding:0 6px;border-radius:3px;font-size:11px;line-height:17px;margin-left:4px;
@@ -66,7 +71,7 @@
 .aptm-muted{color:var(--a-muted)}
 .aptm-empty{padding:30px;text-align:center;color:var(--a-muted)}
 .aptm-log{font-family:Menlo,Consolas,monospace;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-all;
-  background:#1e1f22;color:#d4d4d4;border-radius:6px;padding:10px 12px;height:300px;overflow:auto;margin:0}
+  background:#1e1f22;color:#d4d4d4;border-radius:6px;padding:10px 12px;height:clamp(240px,38vh,560px);overflow:auto;margin:0}
 .aptm-name{cursor:pointer;color:var(--a-text-strong);font-weight:500}
 .aptm-name:hover{color:var(--a-accent)}
 .aptm-confirm{padding:16px 20px;font-size:13px;line-height:1.6}
@@ -103,6 +108,7 @@
     <button class="aptm-tab" data-tab="auto">Автообновления</button>
   </div>
 
+  <div class="aptm-panes">
   <div class="aptm-pane on" data-pane="updates">
     <div class="aptm-bar">
       <span class="aptm-muted" id="aptm-last-update"></span>
@@ -170,25 +176,35 @@
   <div class="aptm-pane" data-pane="auto">
     <div id="aptm-auto"><div class="aptm-empty">Загрузка…</div></div>
   </div>
+  </div>
 </div>
 
 <script>
 (function () {
   var $root = $('#aptm');
 
-  // Панель вставляет разметку раньше, чем показывает окно, поэтому ширину ставим после вставки
-  function widen() {
+  // Окно постоянного размера: по 40px от краёв экрана, ширина до 1200px.
+  // Панель вставляет разметку раньше, чем показывает окно, поэтому размер ставим после вставки.
+  var MARGIN = 40, MAX_WIDTH = 1200, MIN_HEIGHT = 420;
+
+  function layout() {
     var box = $root.closest('.layui-layer');
     if (!box.length) return false;
-    var w = Math.min(1000, window.innerWidth - 40);
-    // сверху 50px: высоту окна ограничивает #aptm, и оно не уходит за нижний край экрана
-    box.css({ width: w + 'px', left: Math.max(10, (window.innerWidth - w) / 2) + 'px', top: '50px' });
-    box.find('.layui-layer-content').css({ width: 'auto', height: 'auto' });
+    var w = Math.min(MAX_WIDTH, window.innerWidth - 2 * MARGIN);
+    var titleH = box.find('.layui-layer-title').outerHeight() || 0;
+    var h = Math.max(MIN_HEIGHT, window.innerHeight - 2 * MARGIN - titleH);
+    box.css({ width: w + 'px', height: 'auto', left: Math.max(0, (window.innerWidth - w) / 2) + 'px', top: MARGIN + 'px' });
+    box.find('.layui-layer-content').css({ width: 'auto', height: 'auto', overflow: 'visible' });
+    $root.css('height', h + 'px');
     return true;
   }
-  if (!widen()) {
-    var tries = 0, t = setInterval(function () { if (widen() || ++tries > 20) clearInterval(t); }, 50);
+  if (!layout()) {
+    var tries = 0, t = setInterval(function () { if (layout() || ++tries > 20) clearInterval(t); }, 50);
   }
+  $(window).off('resize.aptm').on('resize.aptm', function () {
+    if (!document.body.contains($root[0])) { $(window).off('resize.aptm'); return; }
+    layout();
+  });
 
   var state = { jobId: null, offset: 0, timer: null, updates: [], installed: null };
   var INSTALLED_LIMIT = 300;
@@ -515,7 +531,7 @@
         plural(deferred.length, 'службу', 'службы', 'служб') + ': needrestart сам их не перезапускает, потому что это может оборвать сеанс, остановить контейнеры или сеть. ' +
         'Их надёжнее обновить перезагрузкой сервера.</div>');
     }
-    html.push('<div class="aptm-scroll" style="max-height:240px"><table class="aptm-table"><tbody>' +
+    html.push('<div class="aptm-scroll"><table class="aptm-table"><tbody>' +
       safe.map(function (s) { return svcRow(jobId, s, false); }).join('') +
       deferred.map(function (s) { return svcRow(jobId, s, true); }).join('') +
       '</tbody></table></div></div>');
@@ -554,7 +570,7 @@
       if (!res.data.length) { $('#aptm-history').html('<div class="aptm-empty">Пока пусто</div>'); return; }
       var names = { done: '<span class="aptm-tag ok">готово</span>', running: '<span class="aptm-tag hold">выполняется</span>',
         failed: '<span class="aptm-tag sec">ошибка</span>', lost: '<span class="aptm-tag sec">прервана</span>' };
-      $('#aptm-history').html('<div class="aptm-scroll" style="max-height:220px"><table class="aptm-table"><thead><tr><th>Когда</th><th>Что</th><th>Статус</th><th></th></tr></thead><tbody>' +
+      $('#aptm-history').html('<div class="aptm-scroll"><table class="aptm-table"><thead><tr><th>Когда</th><th>Что</th><th>Статус</th><th></th></tr></thead><tbody>' +
         res.data.map(function (j) {
           return '<tr><td class="aptm-muted" style="white-space:nowrap">' + fmtTime(j.started) + '</td>' +
             '<td>' + esc(j.title) + (j.packages.length ? ' <span class="aptm-muted">' + esc(j.packages.join(' ')) + '</span>' : '') + '</td>' +
@@ -683,7 +699,7 @@
         '<td class="ver">' + ver + '</td><td class="aptm-muted" style="white-space:nowrap">' + fmtSize(p.config_only ? 0 : p.size_kb) + '</td>' +
         '<td class="act">' + pkgActions(p) + '</td></tr>';
     }).join('');
-    $('#aptm-installed').html(head + '<div class="aptm-scroll" style="max-height:380px"><table class="aptm-table"><thead><tr>' +
+    $('#aptm-installed').html(head + '<div class="aptm-scroll"><table class="aptm-table"><thead><tr>' +
       '<th>Пакет</th><th>Версия</th><th>Размер</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>');
   }
 
