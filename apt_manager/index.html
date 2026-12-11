@@ -503,7 +503,9 @@
     if (!results) return;
     var html = [];
     if (results.autoremove.length) html.push(autoremoveNote(results.autoremove));
-    if (results.services.length) html.push(servicesBlock(job.id, results.services, results.deferred || []));
+    // Без списка отложенных служб (старый бэкенд) «Перезапустить все» не показываем,
+    // иначе в пачку попали бы dbus и docker
+    if (results.services.length) html.push(servicesBlock(job.id, results.services, results.deferred || null));
     if (results.kernel_reboot || results.reboot) {
       html.push('<div class="aptm-note warn"><strong>Нужна перезагрузка</strong>' +
         (results.reboot && results.reboot.packages.length ? ' из-за: <span class="pk">' + esc(results.reboot.packages.join(', ')) + '</span>' : '') +
@@ -521,7 +523,15 @@
   }
 
   function servicesBlock(jobId, services, deferred) {
-    var safe = services.filter(function (s) { return deferred.indexOf(s) === -1; });
+    var known = deferred !== null;
+    deferred = deferred || [];
+    var safe = known ? services.filter(function (s) { return deferred.indexOf(s) === -1; }) : [];
+    if (!known) {
+      // по одной, без пометок: какие службы опасны, бэкенд не сообщил
+      return '<div class="aptm-note warn"><strong>Службы работают со старыми библиотеками:</strong> ' + services.length +
+        '<div class="aptm-scroll" style="margin-top:8px"><table class="aptm-table"><tbody>' +
+        services.map(function (s) { return svcRow(jobId, s, true); }).join('') + '</tbody></table></div></div>';
+    }
     var html = ['<div class="aptm-note warn"><div class="aptm-bar" style="margin:0 0 8px">' +
       '<span><strong>Службы работают со старыми библиотеками:</strong> ' + services.length + '</span><span class="grow"></span>'];
     if (safe.length) {

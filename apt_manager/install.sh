@@ -13,6 +13,9 @@ Install_apt_manager()
 	fi
 	mkdir -p $pluginPath $dataPath/jobs
 	chmod 700 $dataPath $dataPath/jobs
+	# Панель держит код плагина в памяти и перечитывает его по времени файла:
+	# свежее время гарантирует, что после импорта заработает новая версия
+	touch $pluginPath/*.py $pluginPath/*.html
 	echo 'Установка завершена' > $install_tmp
 }
 

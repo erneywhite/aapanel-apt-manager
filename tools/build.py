@@ -1,6 +1,7 @@
 """Собирает dist/apt_manager-<версия>.zip для импорта в aaPanel (Магазин → Сторонние плагины → Import plugins)."""
 import json
 import os
+import time
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -21,7 +22,10 @@ def main():
             if name.endswith(TEXT):
                 # install.sh с CRLF bash на сервере не выполнит
                 data = data.replace(b'\r\n', b'\n')
-            info = zipfile.ZipInfo('apt_manager/' + name, date_time=(2026, 12, 11, 0, 0, 0))
+            # Время сборки, а не постоянная дата: загрузчик плагинов aaPanel держит модуль
+            # в памяти и перечитывает его по времени файла. С одинаковой датой у всех версий
+            # после импорта новой версии панель продолжала выполнять старый код.
+            info = zipfile.ZipInfo('apt_manager/' + name, date_time=time.localtime()[:6])
             info.external_attr = (0o755 if name.endswith('.sh') else 0o644) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, data)
